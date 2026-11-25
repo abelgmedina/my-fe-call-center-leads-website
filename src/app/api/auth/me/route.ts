@@ -1,9 +1,21 @@
 import { NextResponse } from 'next/server';
 import { getSession, getAgents, requirePortalAccount } from '@/lib/auth';
+import { CommandAuthError, getCommandIdentity } from '@/lib/command-crm/auth';
+import { hasCommandSupabaseAuth } from '@/lib/command-crm/config';
 
 export const runtime = 'nodejs';
 
 export async function GET() {
+  if (hasCommandSupabaseAuth()) {
+    try {
+      const identity = await getCommandIdentity();
+      if (!identity) return NextResponse.json({ ok: false }, { status: 401 });
+      return NextResponse.json({ ok: true, agent: { id: identity.userId, name: identity.displayName, email: identity.email, role: identity.role } });
+    } catch (error) {
+      const status = error instanceof CommandAuthError && error.code === 'SETUP_REQUIRED' ? 403 : 503;
+      return NextResponse.json({ ok: false, error: status === 403 ? 'Command access has not been provisioned for this account.' : 'Sign-in is temporarily unavailable.' }, { status });
+    }
+  }
   const sess = await getSession();
   if (!sess) return NextResponse.json({ ok: false }, { status: 401 });
 

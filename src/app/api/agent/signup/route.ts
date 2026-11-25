@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getAgents, setSession } from '@/lib/auth';
+import { CommandAuthError, provisionCommandSignupAgent } from '@/lib/command-crm/auth';
+import { hasCommandSupabaseAuth } from '@/lib/command-crm/config';
+import { createCommandServerClient } from '@/lib/command-crm/supabase';
 import { createPortalAccountInStore, isGitHubStoreConfigured } from '@/lib/github-store';
 import { hashPassword } from '@/lib/passwords';
 import { consumeRateLimit, requestFingerprint } from '@/lib/rate-limit';
@@ -44,6 +47,45 @@ export async function POST(req: Request) {
     if (!validEmail(email)) return jsonError('Enter a valid email address.', 400);
     if (password.length < 12 || password.length > 128) {
       return jsonError('Use a password between 12 and 128 characters.', 400);
+    }
+
+    if (hasCommandSupabaseAuth()) {
+      const supabase = await createCommandServerClient();
+      if (!supabase) return jsonError('Account creation is not configured yet.', 503);
+      const callback = new URL('/api/command/auth/callback?returnTo=%2Fdashboard', req.url).toString();
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          emailRedirectTo: callback,
+          // Migration 0008 provisions this marker as an agent only. It never
+          // accepts a role from the browser or allows self-elevation.
+          data: { command_signup: true, full_name },
+        },
+      });
+      if (error) {
+        const status = /already|registered|exists/i.test(error.message) ? 409 : 400;
+        return jsonError(status === 409 ? 'An account already exists for this email. Sign in instead.' : 'We could not create your account. Please check the details and try again.', status);
+      }
+      if (!data.user) return jsonError('We could not create your account. Please try again.', 503);
+      try {
+        await provisionCommandSignupAgent({ userId: data.user.id, email, fullName: full_name });
+      } catch (provisionError) {
+        // The Auth user may require email confirmation, but it must not look
+        // like a usable Command account until its lowest-privilege profile is
+        // durably provisioned.
+        return jsonError(
+          provisionError instanceof CommandAuthError && provisionError.code === 'SETUP_REQUIRED'
+            ? 'Command enrollment has not been configured yet.'
+            : 'We could not provision restricted Command access. Please try again later.',
+          503,
+        );
+      }
+      return NextResponse.json({
+        ok: true,
+        needsEmailConfirmation: !data.session,
+        redirectTo: data.session ? '/dashboard' : '/agent/login?checkEmail=1',
+      });
     }
 
     // Do not let a public account shadow an existing internal login.

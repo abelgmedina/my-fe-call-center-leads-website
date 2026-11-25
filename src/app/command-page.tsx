@@ -1,6 +1,8 @@
 import { redirect } from 'next/navigation';
 import CommandWorkspace from '@/components/command/CommandWorkspace';
 import { getSession, requireAgent, requirePortalAccount } from '@/lib/auth';
+import { getCommandIdentity } from '@/lib/command-crm/auth';
+import { hasCommandSupabaseAuth } from '@/lib/command-crm/config';
 import type { CommandView } from '@/lib/command-routes';
 import { isPreviewDemoMode } from '@/lib/preview-demo';
 
@@ -13,6 +15,22 @@ async function getAgentOrNull() {
 
 /** Shared entry point for all direct Command Center URLs. */
 export default async function CommandRoutePage({ view }: { view: CommandView }) {
+  if (hasCommandSupabaseAuth()) {
+    const returnTo = view === 'home' ? '/dashboard' : `/${view === 'ai-upline' ? 'ai' : view}`;
+    let identity;
+    try {
+      identity = await getCommandIdentity();
+    } catch {
+      // Configuration and provision failures are intentionally shown as a
+      // controlled unavailable state, never as a fallback to legacy auth.
+      return <CommandWorkspace view={view} displayName="Command access setup required" role="Restricted" demoEnabled={false} isOwner={false} />;
+    }
+    // Keep redirect outside the try/catch: Next implements redirect by
+    // throwing, and catching it would accidentally render a protected page.
+    if (!identity) redirect(`/agent/login?returnTo=${encodeURIComponent(returnTo)}`);
+    return <CommandWorkspace view={view} displayName={identity.displayName} role={identity.role} demoEnabled={false} isOwner={identity.role === 'owner'} />;
+  }
+
   const session = await getSession();
   if (!session) redirect(`/agent/login?returnTo=${encodeURIComponent(view === 'home' ? '/dashboard' : `/${view === 'ai-upline' ? 'ai' : view}`)}`);
 

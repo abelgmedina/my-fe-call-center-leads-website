@@ -86,17 +86,17 @@ export function CommandShell({
                     <nav className="max-h-[58vh] overflow-auto">{nav.map((item) => <Link key={item.view} href={item.href} className={`flex items-center gap-2 rounded-md px-3 py-2 text-xs ${item.view === view ? 'bg-red-500/15 text-red-100' : 'text-slate-400 hover:bg-white/[0.05]'}`}><span>{item.icon}</span>{item.label}</Link>)}</nav>
                   </div>
                 </details>
-                <span className={`hidden rounded-full border px-2.5 py-1 text-[9px] font-black uppercase tracking-[0.13em] sm:inline-flex ${demoEnabled ? 'border-red-400/25 bg-red-500/10 text-red-200' : 'border-amber-400/25 bg-amber-500/10 text-amber-100'}`}>{demoEnabled ? 'Preview workspace' : 'Data source offline'}</span>
+                <span className={`hidden rounded-full border px-2.5 py-1 text-[9px] font-black uppercase tracking-[0.13em] sm:inline-flex ${demoEnabled ? 'border-red-400/25 bg-red-500/10 text-red-200' : 'border-emerald-400/25 bg-emerald-500/10 text-emerald-100'}`}>{demoEnabled ? 'Preview workspace' : 'Secure Preview data'}</span>
                 <div className="relative">
                   <button type="button" onClick={() => setShowNotices((shown) => !shown)} className="relative grid h-8 w-8 place-items-center rounded-md border border-white/[0.09] text-slate-400 hover:border-red-300/40 hover:text-white" aria-label="Open announcements"><BellIcon /><span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-red-400" /></button>
-                  {showNotices ? <div className="absolute right-0 mt-2 w-72 rounded-lg border border-white/[0.1] bg-[#151820] p-3 shadow-2xl"><p className="text-[10px] font-black uppercase tracking-[0.16em] text-red-300">Preview notices</p><p className="mt-2 text-xs leading-5 text-slate-400">All CRM records are fictional. Messages, calls, carrier data, and policy values are not sent or connected to a provider.</p><Link href="/announcements" className="mt-3 inline-block text-xs font-semibold text-red-200 hover:text-white">Open announcements →</Link></div> : null}
+                  {showNotices ? <div className="absolute right-0 mt-2 w-72 rounded-lg border border-white/[0.1] bg-[#151820] p-3 shadow-2xl"><p className="text-[10px] font-black uppercase tracking-[0.16em] text-red-300">{demoEnabled ? 'Preview notices' : 'Secure Preview notices'}</p><p className="mt-2 text-xs leading-5 text-slate-400">{demoEnabled ? 'All CRM records are fictional. Messages, calls, carrier data, and policy values are not sent or connected to a provider.' : 'CRM changes use the durable Preview data store. Messages and calls remain provider-gated and cannot be sent or placed here.'}</p><Link href="/announcements" className="mt-3 inline-block text-xs font-semibold text-red-200 hover:text-white">Open announcements →</Link></div> : null}
                 </div>
               </div>
             </div>
           </header>
 
-          <div className={`border-b px-4 py-2 sm:px-6 lg:px-8 ${demoEnabled ? 'border-red-400/15 bg-red-500/[0.055]' : 'border-amber-400/15 bg-amber-500/[0.055]'}`}>
-            <div className={`mx-auto flex max-w-[1680px] items-center gap-2 text-[10px] font-semibold tracking-wide ${demoEnabled ? 'text-red-100/85' : 'text-amber-100/85'}`}><span className={`inline-block h-1.5 w-1.5 rounded-full ${demoEnabled ? 'bg-red-400' : 'bg-amber-300'}`} /> {demoEnabled ? 'PREVIEW DEMO DATA · FICTIONAL · NO MESSAGES OR CALLS ARE SENT' : 'CRM DATA SOURCE UNAVAILABLE · NO FALLBACK TO PROVIDER OR PRODUCTION DATA'}</div>
+          <div className={`border-b px-4 py-2 sm:px-6 lg:px-8 ${demoEnabled ? 'border-red-400/15 bg-red-500/[0.055]' : 'border-emerald-400/15 bg-emerald-500/[0.055]'}`}>
+            <div className={`mx-auto flex max-w-[1680px] items-center gap-2 text-[10px] font-semibold tracking-wide ${demoEnabled ? 'text-red-100/85' : 'text-emerald-100/85'}`}><span className={`inline-block h-1.5 w-1.5 rounded-full ${demoEnabled ? 'bg-red-400' : 'bg-emerald-300'}`} /> {demoEnabled ? 'PREVIEW DEMO DATA · FICTIONAL · NO MESSAGES OR CALLS ARE SENT' : 'SECURE PREVIEW CRM DATA · PROVIDER MESSAGING AND DIALING REMAIN DISABLED'}</div>
           </div>
 
           <div className="px-4 py-5 sm:px-6 lg:px-8 lg:py-7"><div className="mx-auto max-w-[1680px]">{children}</div></div>

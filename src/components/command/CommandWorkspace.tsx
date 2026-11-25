@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CommandShell } from './CommandShell';
 import type { CommandViewProps } from './types';
 import { createDemoWorkspace, createEmptyWorkspace, type AgentAvailability, type DemoCall, type DemoLead } from '@/lib/demo-crm-data';
 import type { CommandView } from '@/lib/command-routes';
+import type { CommandMutation } from '@/lib/command-crm/repository';
 import { LeadsView, LogSaleView, SmartQuoterView } from './LeadQuoterViews';
 import {
   AgencyControlView,
@@ -70,14 +71,26 @@ function timestamp() {
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date());
 }
 
-function usePreviewWorkspace(demoEnabled: boolean) {
+function useCommandWorkspace(demoEnabled: boolean) {
   const [workspace, setWorkspace] = useState(() => demoEnabled ? createDemoWorkspace() : createEmptyWorkspace());
   const [hydrated, setHydrated] = useState(false);
+  const [error, setError] = useState('');
+
+  const refresh = useCallback(async () => {
+    const response = await fetch('/api/command/snapshot', { cache: 'no-store' });
+    const payload = await response.json().catch(() => null) as { workspace?: ReturnType<typeof createEmptyWorkspace>; error?: string } | null;
+    if (!response.ok || !payload?.workspace) throw new Error(payload?.error || 'Command data is unavailable.');
+    setWorkspace(payload.workspace);
+  }, []);
 
   useEffect(() => {
     if (!demoEnabled) {
-      setWorkspace(createEmptyWorkspace());
-      setHydrated(true);
+      setHydrated(false);
+      setError('');
+      void refresh().catch((reason: unknown) => {
+        setWorkspace(createEmptyWorkspace());
+        setError(reason instanceof Error ? reason.message : 'Command data is unavailable.');
+      }).finally(() => setHydrated(true));
       return;
     }
     try {
@@ -91,7 +104,7 @@ function usePreviewWorkspace(demoEnabled: boolean) {
     } finally {
       setHydrated(true);
     }
-  }, [demoEnabled]);
+  }, [demoEnabled, refresh]);
 
   useEffect(() => {
     if (!demoEnabled || !hydrated) return;
@@ -107,13 +120,26 @@ function usePreviewWorkspace(demoEnabled: boolean) {
     setWorkspace(createDemoWorkspace());
   };
 
-  return { workspace, setWorkspace, reset };
+  const mutate = useCallback(async (mutation: CommandMutation) => {
+    if (demoEnabled) return;
+    const response = await fetch('/api/command/mutate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mutation }),
+    });
+    const payload = await response.json().catch(() => null) as { workspace?: ReturnType<typeof createEmptyWorkspace>; error?: string } | null;
+    if (!response.ok || !payload?.workspace) throw new Error(payload?.error || 'The change could not be saved.');
+    setWorkspace(payload.workspace);
+  }, [demoEnabled]);
+
+  return { workspace, setWorkspace, reset, mutate, hydrated, error };
 }
 
-function HomeView({ workspace, setWorkspace, displayName }: CommandViewProps) {
+function HomeView({ workspace, setWorkspace, demoEnabled, displayName, mutate, liveData }: CommandViewProps) {
   const activePolicies = workspace.policies.filter((policy) => policy.status === 'Active' || policy.status === 'Pending');
   const activeAP = activePolicies.reduce((total, policy) => total + policy.annualPremium, 0);
-  const thisMonthAP = workspace.policies.filter((policy) => policy.draftDate.startsWith('2026-11')).reduce((total, policy) => total + policy.annualPremium, 0);
+  const currentMonth = new Date().toISOString().slice(0, 7);
+  const thisMonthAP = workspace.policies.filter((policy) => policy.draftDate.startsWith(currentMonth)).reduce((total, policy) => total + policy.annualPremium, 0);
   const activeClients = new Set(activePolicies.map((policy) => policy.leadId)).size;
   const openRecruits = workspace.recruits.filter((recruit) => recruit.stage !== 'Activated').length;
   const lapseRisk = workspace.policies.filter((policy) => policy.lapseRisk).length;
@@ -126,19 +152,19 @@ function HomeView({ workspace, setWorkspace, displayName }: CommandViewProps) {
     ['Active AP', money(activeAP), 'green'], ['This Month AP', money(thisMonthAP), 'red'], ['Active Policies', String(activePolicies.length), 'blue'], ['Active Clients', String(activeClients), 'slate'], ['Open Recruits', String(openRecruits), 'amber'], ['Lapse Risk', String(lapseRisk), lapseRisk ? 'red' : 'green'],
   ] as const;
   const quickAccess = [
-    ['Smart Quoter', '/quoter', 'Run an illustrative FEX or Term estimate'], ['Log a Sale', '/log-a-sale', 'Create a local demo policy'], ['Book of Business', '/book-of-business', 'Review policy totals and risk'], ['Recruiting', '/recruiting', 'Move candidates through the pipeline'], ['Leaderboard', '/leaderboard', 'Review demo activity metrics'], ['Resources', '/resources', 'Open the preview library'],
+    ['Smart Quoter', '/quoter', liveData ? 'Save manual quote preparation to a lead' : 'Run an illustrative FEX or Term estimate'], ['Log a Sale', '/log-a-sale', liveData ? 'Log a verified policy record' : 'Create a local demo policy'], ['Book of Business', '/book-of-business', 'Review policy totals and risk'], ['Recruiting', '/recruiting', 'Move candidates through the pipeline'], ['Leaderboard', '/leaderboard', liveData ? 'Review durable activity metrics' : 'Review demo activity metrics'], ['Resources', '/resources', liveData ? 'Open the approved library' : 'Open the preview library'],
   ];
   const availability = workspace.availability;
   const availabilityTone = availability === 'AVAILABLE' ? 'green' : availability === 'BREAK' ? 'amber' : 'slate';
 
   return <div className="space-y-5">
     <section className="flex flex-col gap-4 border-b border-white/[0.08] pb-5 xl:flex-row xl:items-end xl:justify-between">
-      <div><Kicker>Daily command view</Kicker><h1 className="mt-2 text-3xl font-semibold tracking-tight text-white">Good morning, {displayName.split(' ')[0] || 'Agent'}.</h1><p className="mt-2 text-sm text-slate-400">Independent Agent · Demo contract level · work the next right record.</p></div>
-      <div className="flex flex-wrap gap-2"><Badge tone={availabilityTone}>Agent {availability === 'OFF' ? 'Off' : availability[0] + availability.slice(1).toLowerCase()}</Badge><Badge tone="red">Illustrative preview</Badge></div>
+      <div><Kicker>Daily command view</Kicker><h1 className="mt-2 text-3xl font-semibold tracking-tight text-white">Good morning, {displayName.split(' ')[0] || 'Agent'}.</h1><p className="mt-2 text-sm text-slate-400">{liveData ? 'Secure Preview workspace · work the next right record.' : 'Independent Agent · Demo contract level · work the next right record.'}</p></div>
+      <div className="flex flex-wrap gap-2"><Badge tone={availabilityTone}>Agent {availability === 'OFF' ? 'Off' : availability[0] + availability.slice(1).toLowerCase()}</Badge><Badge tone={liveData ? 'green' : 'red'}>{liveData ? 'Durable Preview records' : 'Illustrative preview'}</Badge></div>
     </section>
 
     <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
-      {kpis.map(([label, value, tone]) => <Card key={label} className="p-4"><Kicker tone={tone}>{label}</Kicker><p className="mt-3 text-2xl font-semibold tracking-tight text-white">{value}</p><p className="mt-1 text-[11px] text-slate-500">Preview calculation</p></Card>)}
+      {kpis.map(([label, value, tone]) => <Card key={label} className="p-4"><Kicker tone={tone}>{label}</Kicker><p className="mt-3 text-2xl font-semibold tracking-tight text-white">{value}</p><p className="mt-1 text-[11px] text-slate-500">{liveData ? 'Durable record calculation' : 'Preview calculation'}</p></Card>)}
     </section>
 
     <section className="grid gap-5 xl:grid-cols-[1.5fr_0.9fr]">
@@ -148,7 +174,7 @@ function HomeView({ workspace, setWorkspace, displayName }: CommandViewProps) {
 
     <section className="grid gap-5 xl:grid-cols-[1.2fr_0.8fr]">
       <Card className="overflow-hidden"><div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4"><div><Kicker>Recent policies</Kicker><h2 className="mt-1 text-lg font-semibold">Book activity</h2></div><Link href="/log-a-sale" className="rounded-md border border-red-400/30 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-100 hover:bg-red-500/20">Add one</Link></div><div className="overflow-x-auto"><table className="w-full min-w-[570px] text-left text-xs"><thead className="bg-white/[0.025] text-[9px] uppercase tracking-[0.14em] text-slate-500"><tr><th className="px-5 py-3">Client</th><th className="px-3 py-3">Product</th><th className="px-3 py-3">AP</th><th className="px-3 py-3">Status</th></tr></thead><tbody>{recentPolicies.map((policy) => <tr key={policy.id} className="border-t border-white/[0.06]"><td className="px-5 py-3 font-semibold text-slate-200">{policy.client}<p className="mt-0.5 font-normal text-[10px] text-slate-600">{policy.carrier}</p></td><td className="px-3 py-3 text-slate-400">{policy.product}</td><td className="px-3 py-3 text-slate-200">{money(policy.annualPremium)}</td><td className="px-3 py-3"><Badge tone={policy.lapseRisk ? 'amber' : policy.status === 'Active' ? 'green' : 'slate'}>{policy.status}</Badge></td></tr>)}</tbody></table></div></Card>
-      <Card className="p-5"><Kicker>Phone command</Kicker><h2 className="mt-2 text-lg font-semibold">Inbound and dialer readiness</h2><div className="mt-4 grid grid-cols-2 gap-2"><MetricTile label="Inbound queue" value={String(inbound)} href="/inbound-calls" /><MetricTile label="Callbacks" value={String(callbacks)} href="/dialer" /><MetricTile label="Available agents" value={String(available)} href="/agents" /><MetricTile label="3-line dialer" value="Ready" href="/power-dialer" /></div><div className="mt-4 rounded-md border border-red-400/20 bg-red-500/[0.06] p-3 text-[11px] leading-5 text-red-100/85">Demo queue actions are local to this browser. The actual phone provider is not configured and cannot be activated here.</div><div className="mt-4 flex gap-2">{(['AVAILABLE', 'BREAK', 'OFF'] as AgentAvailability[]).map((status) => <ActionButton key={status} tone={status === 'AVAILABLE' ? 'green' : 'slate'} onClick={() => setWorkspace((current) => ({ ...current, availability: status }))} className="flex-1">{status === 'OFF' ? 'Off' : status[0] + status.slice(1).toLowerCase()}</ActionButton>)}</div></Card>
+      <Card className="p-5"><Kicker>Phone command</Kicker><h2 className="mt-2 text-lg font-semibold">Inbound and dialer readiness</h2><div className="mt-4 grid grid-cols-2 gap-2"><MetricTile label="Inbound queue" value={String(inbound)} href="/inbound-calls" /><MetricTile label="Callbacks" value={String(callbacks)} href="/dialer" /><MetricTile label="Available agents" value={String(available)} href="/agents" /><MetricTile label="3-line dialer" value={liveData ? 'Gated' : 'Ready'} href="/power-dialer" /></div><div className="mt-4 rounded-md border border-red-400/20 bg-red-500/[0.06] p-3 text-[11px] leading-5 text-red-100/85">{liveData ? 'Call records are durable. Live voice remains disabled until Abel approves a controlled one-lane test with a chosen number.' : 'Demo queue actions are local to this browser. The actual phone provider is not configured and cannot be activated here.'}</div><div className="mt-4 flex gap-2">{(['AVAILABLE', 'BREAK', 'OFF'] as AgentAvailability[]).map((status) => <ActionButton key={status} tone={status === 'AVAILABLE' ? 'green' : 'slate'} onClick={() => { if (demoEnabled) setWorkspace((current) => ({ ...current, availability: status })); else void mutate({ type: 'presence.set', status }); }} className="flex-1">{status === 'OFF' ? 'Off' : status[0] + status.slice(1).toLowerCase()}</ActionButton>)}</div></Card>
     </section>
   </div>;
 }
@@ -157,7 +183,16 @@ function MetricTile({ label, value, href }: { label: string; value: string; href
   return <Link href={href} className="rounded-md border border-white/[0.08] bg-black/15 p-3 transition hover:border-red-400/30"><p className="text-[9px] font-black uppercase tracking-[0.12em] text-slate-500">{label}</p><p className="mt-2 text-xl font-semibold text-white">{value}</p></Link>;
 }
 
-function MessagingView({ workspace, setWorkspace }: CommandViewProps) {
+function ProviderGatedView({ label, title, detail, calls = [] }: { label: string; title: string; detail: string; calls?: DemoCall[] }) {
+  return <div className="space-y-5"><section className="flex flex-col gap-3 border-b border-white/[0.08] pb-5"><Kicker>{label}</Kicker><div><h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">{title}</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">{detail}</p></div><Badge tone="amber">Provider action locked</Badge></section><Card className="border-amber-400/20 bg-amber-500/[0.045] p-5"><p className="text-sm font-semibold text-amber-100">The durable Preview CRM is connected, but provider activity is not.</p><p className="mt-2 max-w-3xl text-sm leading-6 text-amber-100/75">No message is sent, no number is called, and no provider configuration is changed from this screen. Enabling the next step requires the controlled provider setup and Abel’s explicit approval.</p></Card>{calls.length ? <Card className="overflow-hidden"><div className="border-b border-white/[0.08] px-5 py-4"><Kicker>Durable call history</Kicker><h2 className="mt-1 text-lg font-semibold">Recorded workflow state</h2></div><div className="divide-y divide-white/[0.06]">{calls.slice(0, 12).map((call) => <div key={call.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm"><span className="font-semibold text-white">{call.leadName}</span><span className="text-slate-500">{call.direction} · {call.disposition}</span><span className="ml-auto text-xs text-slate-600">{call.at}</span></div>)}</div></Card> : null}</div>;
+}
+
+function MessagingView(props: CommandViewProps) {
+  if (!props.demoEnabled) return <ProviderGatedView label="Messaging" title="Provider messaging is locked" detail="Message history will become durable with a consent-aware provider integration. Sending remains off until sender identity, opt-out controls, delivery handling, and an approved test are all in place." />;
+  return <MessagingPreviewView {...props} />;
+}
+
+function MessagingPreviewView({ workspace, setWorkspace }: CommandViewProps) {
   const [selectedId, setSelectedId] = useState(workspace.leads[0]?.id || '');
   const [note, setNote] = useState('');
   const [search, setSearch] = useState('');
@@ -173,7 +208,12 @@ function MessagingView({ workspace, setWorkspace }: CommandViewProps) {
   return <div className="space-y-5"><PageIntro label="Messaging" title="One lead, one conversation trail." detail="This preview inbox is browser-local. Provider sends are disabled by design." /><Card className="grid min-h-[620px] overflow-hidden lg:grid-cols-[300px_1fr]"><aside className="border-b border-white/[0.08] bg-black/15 lg:border-b-0 lg:border-r"><div className="border-b border-white/[0.08] p-4"><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search conversations" className="w-full rounded-md border border-white/[0.1] bg-white/[0.04] px-3 py-2 text-xs text-white outline-none placeholder:text-slate-600" /></div><div className="max-h-[550px] overflow-auto">{matchingLeads.map((lead) => { const last = workspace.messages.filter((message) => message.leadId === lead.id).at(-1); const active = lead.id === selected?.id; return <button key={lead.id} type="button" onClick={() => setSelectedId(lead.id)} className={`w-full border-b border-white/[0.06] p-4 text-left transition ${active ? 'bg-red-500/[0.09]' : 'hover:bg-white/[0.04]'}`}><div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold text-white">{lead.name}</span><span className="text-[10px] text-slate-600">{last?.at || lead.lastActivity}</span></div><p className="mt-1 truncate text-xs text-slate-500">{last?.body || 'No preview messages yet'}</p></button>; })}{!matchingLeads.length ? <Empty label="No preview conversations match that search." /> : null}</div></aside><section className="flex min-w-0 flex-col"><div className="border-b border-white/[0.08] p-5"><Kicker>Lead conversation</Kicker><h2 className="mt-2 text-xl font-semibold">{selected?.name || 'Select a lead'}</h2><p className="mt-1 text-xs text-slate-500">{selected?.phone} · {selected?.consent}</p></div><div className="flex-1 space-y-3 p-5">{thread.length ? thread.map((message) => <div key={message.id} className={`max-w-[78%] rounded-lg p-3 text-xs leading-5 ${message.direction === 'inbound' ? 'mr-auto border border-white/[0.1] bg-white/[0.04] text-slate-200' : message.direction === 'outbound' ? 'ml-auto border border-red-400/20 bg-red-500/[0.1] text-red-50' : 'mx-auto border border-white/[0.08] bg-black/20 text-slate-500'}`}><p>{message.body}</p><p className="mt-1 text-[9px] text-slate-500">{message.at}</p></div>) : <Empty label="No preview messages for this lead." />}</div><div className="border-t border-white/[0.08] p-4"><div className="flex gap-2"><input value={note} onChange={(event) => setNote(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') writeInternalNote(); }} placeholder="Add an internal note (not sent)" className="min-w-0 flex-1 rounded-md border border-white/[0.1] bg-white/[0.04] px-3 py-2 text-xs text-white outline-none placeholder:text-slate-600" /><ActionButton onClick={writeInternalNote}>Save note</ActionButton></div><p className="mt-2 text-[10px] text-slate-600">SMS and email sending stay disabled until an approved provider, consent, sender identity, and delivery test exist.</p></div></section></Card></div>;
 }
 
-function DialerView({ workspace, setWorkspace }: CommandViewProps) {
+function DialerView(props: CommandViewProps) {
+  if (!props.demoEnabled) return <ProviderGatedView label="Dialer" title="Single-line dialing is not activated" detail="The live path requires an atomic reservation, DNC and consent checks, calling-window evaluation, device registration, signed callbacks, and Abel’s explicit approval for a controlled one-lane test." calls={props.workspace.calls.filter((call) => call.direction === 'Outbound')} />;
+  return <DialerPreviewView {...props} />;
+}
+
+function DialerPreviewView({ workspace, setWorkspace }: CommandViewProps) {
   const queue = workspace.leads.filter((lead) => lead.stage !== 'Closed');
   const [selectedId, setSelectedId] = useState(queue[0]?.id || '');
   const [sessionOn, setSessionOn] = useState(false);
@@ -191,7 +231,12 @@ function DialerView({ workspace, setWorkspace }: CommandViewProps) {
   return <div className="space-y-5"><PageIntro label="Dialer" title="Single-line call workflow." detail="Session controls log preview workflow events only. No browser phone or provider API is connected." /><div className="grid gap-5 xl:grid-cols-[320px_1fr]"> <Card className="overflow-hidden"><div className="border-b border-white/[0.08] p-4"><Kicker>Demo queue</Kicker><p className="mt-2 text-sm font-semibold">{queue.length} records waiting</p></div><div className="max-h-[590px] overflow-auto">{queue.map((item) => <button key={item.id} type="button" onClick={() => setSelectedId(item.id)} className={`w-full border-b border-white/[0.06] p-4 text-left ${item.id === lead?.id ? 'bg-red-500/[0.09]' : 'hover:bg-white/[0.04]'}`}><p className="text-sm font-semibold text-white">{item.name}</p><p className="mt-1 text-xs text-slate-500">{item.phone} · {item.stage}</p><p className="mt-2 text-[10px] text-red-200">{item.callbackAt}</p></button>)}</div></Card><Card className="p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><Kicker>Single-line session</Kicker><h2 className="mt-2 text-2xl font-semibold">{lead?.name || 'Queue empty'}</h2><p className="mt-1 text-sm text-slate-500">{lead?.phone} · {lead?.state} · {lead?.source}</p></div><Badge tone={sessionOn ? 'green' : 'slate'}>{sessionOn ? 'Demo session active' : 'Session paused'}</Badge></div><div className="mt-5 grid gap-3 sm:grid-cols-3"><Info label="Consent" value={lead?.consent || '—'} /><Info label="Next action" value={lead?.callbackAt || '—'} /><Info label="Assigned" value={lead?.assignedTo || '—'} /></div><div className="mt-6 rounded-lg border border-red-400/20 bg-red-500/[0.06] p-4"><p className="text-sm font-semibold text-red-100">No call is placed from this screen.</p><p className="mt-1 text-xs leading-5 text-red-100/70">The production gate still requires durable queue reservation, DNC/consent, calling window, device registration, provider callback validation, and abandonment controls.</p></div><div className="mt-5 flex flex-wrap gap-2"><ActionButton tone={sessionOn ? 'slate' : 'green'} onClick={() => setSessionOn((on) => !on)}>{sessionOn ? 'Pause demo session' : 'Start demo session'}</ActionButton><ActionButton tone="slate" onClick={() => setSelectedId(queue[(queue.findIndex((item) => item.id === lead?.id) + 1) % Math.max(queue.length, 1)]?.id || '')}>Preview next lead</ActionButton></div><div className="mt-6 grid gap-3 md:grid-cols-[190px_1fr]"><label className="text-xs text-slate-500">Disposition<select value={disposition} onChange={(event) => setDisposition(event.target.value)} className="mt-2 w-full rounded-md border border-white/[0.1] bg-[#0b0d12] px-3 py-2 text-xs text-white"><option>Callback</option><option>Quoted</option><option>Appointment set</option><option>No answer</option><option>Not interested</option></select></label><label className="text-xs text-slate-500">Call note<textarea value={note} onChange={(event) => setNote(event.target.value)} className="mt-2 min-h-[78px] w-full rounded-md border border-white/[0.1] bg-[#0b0d12] px-3 py-2 text-xs text-white" placeholder="Saved to the fictional preview timeline only." /></label></div><ActionButton disabled={!sessionOn || !lead} onClick={log} className="mt-4">Log demo disposition</ActionButton></Card></div></div>;
 }
 
-function PowerDialerView({ workspace, setWorkspace }: CommandViewProps) {
+function PowerDialerView(props: CommandViewProps) {
+  if (!props.demoEnabled) return <ProviderGatedView label="Power Dialer" title="Three-line dialing is not activated" detail="Durable lanes and compliance preflight are being built behind this gate. It will not reserve or dial a lead until the provider is configured and Abel explicitly approves a one-lane controlled test." calls={props.workspace.calls.filter((call) => call.direction === 'Outbound')} />;
+  return <PowerDialerPreviewView {...props} />;
+}
+
+function PowerDialerPreviewView({ workspace, setWorkspace }: CommandViewProps) {
   const leads = workspace.leads.filter((lead) => lead.stage !== 'Closed');
   const [running, setRunning] = useState(false);
   const setLineLead = (lineNumber: 1 | 2 | 3, leadId: string) => setWorkspace((current) => ({ ...current, dialerLines: current.dialerLines.map((line) => line.line === lineNumber ? { ...line, leadId: leadId || undefined, state: leadId ? 'Previewing' : 'Ready' } : line) }));
@@ -199,7 +244,12 @@ function PowerDialerView({ workspace, setWorkspace }: CommandViewProps) {
   return <div className="space-y-5"><PageIntro label="Power Dialer" title="Three-line operational simulation." detail="This is a queue and wrap-up rehearsal. It is not live dialing and cannot connect a call." /><Card className="p-5"><div className="flex flex-wrap items-start justify-between gap-4"><div><Kicker>1–3 line control</Kicker><h2 className="mt-2 text-xl font-semibold">Work the queue without inventing a phone system.</h2></div><div className="flex gap-2"><Badge tone={running ? 'green' : 'slate'}>{running ? 'Demo run active' : 'Preflight'}</Badge><ActionButton tone={running ? 'slate' : 'green'} onClick={() => setRunning((value) => !value)}>{running ? 'Stop demo run' : 'Run demo lanes'}</ActionButton></div></div><div className="mt-6 grid gap-4 lg:grid-cols-3">{workspace.dialerLines.map((line) => { const lead = workspace.leads.find((item) => item.id === line.leadId); return <section key={line.line} className="rounded-lg border border-white/[0.1] bg-black/20 p-4"><div className="flex items-center justify-between"><Kicker tone={line.state === 'Wrap-up' ? 'amber' : line.state === 'Previewing' ? 'red' : 'slate'}>Line {line.line}</Kicker><Badge tone={line.state === 'Wrap-up' ? 'amber' : line.state === 'Previewing' ? 'red' : 'slate'}>{line.state}</Badge></div><p className="mt-5 text-lg font-semibold text-white">{lead?.name || 'No lead reserved'}</p><p className="mt-1 text-xs text-slate-500">{lead ? `${lead.phone} · ${lead.stage}` : 'Choose a fictional record to preview.'}</p><select value={line.leadId || ''} onChange={(event) => setLineLead(line.line, event.target.value)} className="mt-5 w-full rounded-md border border-white/[0.1] bg-[#0b0d12] px-3 py-2 text-xs text-white"><option value="">No preview lead</option>{leads.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.stage}</option>)}</select><p className="mt-4 text-[10px] leading-4 text-slate-600">No actual dial occurs. Exact-number DNC, consent, local-window, abandonment, and provider checks are still required before real release.</p></section>; })}</div><div className="mt-5 flex flex-wrap gap-2"><ActionButton tone="slate" onClick={cycle}>Advance demo queue</ActionButton><Link href="/call-queue" className="rounded-md border border-white/[0.1] px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-white/[0.05]">Open Call Queue →</Link></div></Card></div>;
 }
 
-function InboundCallsView({ workspace, setWorkspace }: CommandViewProps) {
+function InboundCallsView(props: CommandViewProps) {
+  if (!props.demoEnabled) return <ProviderGatedView label="Inbound Calls" title="Inbound voice is not activated" detail="Caller matching and wrap-up will write durable records only after signed provider webhooks are configured. No number, webhook, or live call is changed from this Preview." calls={props.workspace.calls.filter((call) => call.direction === 'Inbound')} />;
+  return <InboundCallsPreviewView {...props} />;
+}
+
+function InboundCallsPreviewView({ workspace, setWorkspace }: CommandViewProps) {
   const inbound = workspace.calls.filter((call) => call.direction === 'Inbound').slice(0, 6);
   const setAvailability = (availability: AgentAvailability) => setWorkspace((current) => ({ ...current, availability }));
   const simulateInbound = () => {
@@ -226,14 +276,15 @@ function Empty({ label }: { label: string }) {
 }
 
 function PreviewUnavailable() {
-  return <div className="mx-auto max-w-xl py-16 text-center"><Kicker>Preview demo is disabled</Kicker><h1 className="mt-3 text-2xl font-semibold text-white">No CRM records are loaded here.</h1><p className="mt-3 text-sm leading-6 text-slate-400">The fictional demo workspace only exists in the explicitly flagged Vercel preview. This route will not fall back to Sheets, SQLite, GitHub, Twilio, or production data.</p></div>;
+  return <div className="mx-auto max-w-xl py-16 text-center"><Kicker>Secure Preview access required</Kicker><h1 className="mt-3 text-2xl font-semibold text-white">No CRM records are loaded here.</h1><p className="mt-3 text-sm leading-6 text-slate-400">This route will not fall back to browser fixtures, Sheets, SQLite, GitHub, Twilio, or production data. Bind the isolated Preview Supabase project and provision this account before using live Command records.</p></div>;
 }
 
 export default function CommandWorkspace({ view, displayName, role, demoEnabled, isOwner }: WorkspaceProps) {
-  const { workspace, setWorkspace, reset } = usePreviewWorkspace(demoEnabled);
-  const props: CommandViewProps = { workspace, setWorkspace, demoEnabled, isOwner, displayName };
+  const { workspace, setWorkspace, reset, mutate, hydrated, error } = useCommandWorkspace(demoEnabled);
+  const props: CommandViewProps = { workspace, setWorkspace, demoEnabled, isOwner, displayName, liveData: !demoEnabled, mutate };
   const content = useMemo(() => {
-    if (!demoEnabled) return <PreviewUnavailable />;
+    if (!hydrated) return <div className="py-16 text-center text-sm text-slate-400">Loading secure Command data…</div>;
+    if (!demoEnabled && error) return <PreviewUnavailable />;
     switch (view) {
       case 'home': return <HomeView {...props} />;
       case 'leads': return <LeadsView {...props} />;
@@ -261,11 +312,16 @@ export default function CommandWorkspace({ view, displayName, role, demoEnabled,
     }
   // `props` intentionally expands a stable render surface for a local preview store.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [demoEnabled, view, workspace, displayName, isOwner]);
+  }, [demoEnabled, view, workspace, displayName, isOwner, hydrated, error, mutate]);
   return <CommandShell view={view} displayName={displayName} role={role} demoEnabled={demoEnabled} onResetDemo={reset}>{content}</CommandShell>;
 }
 
-function MessagingSetupView({ workspace, setWorkspace }: CommandViewProps) {
+function MessagingSetupView(props: CommandViewProps) {
+  if (!props.demoEnabled) return <ProviderGatedView label="Messaging Setup" title="Provider setup is owner-gated" detail="Sender identities, templates, and delivery controls are not stored in browser state. This Preview does not expose provider credentials or permit delivery." />;
+  return <MessagingSetupPreviewView {...props} />;
+}
+
+function MessagingSetupPreviewView({ workspace, setWorkspace }: CommandViewProps) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const addTemplate = () => {

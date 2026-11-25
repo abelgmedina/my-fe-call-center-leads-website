@@ -11,6 +11,7 @@ export type DemoLead = {
   source: string;
   stage: LeadStage;
   assignedTo: string;
+  assignedProfileId?: string;
   score: number;
   consent: 'Documented' | 'Needs review';
   callbackAt: string;
@@ -110,6 +111,7 @@ export type DemoResource = {
   summary: string;
   asOf: string;
   access: 'Agency' | 'Manager';
+  sourceUrl?: string;
 };
 
 export type DemoTemplate = {

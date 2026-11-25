@@ -6,7 +6,11 @@ import { NextResponse, type NextRequest } from 'next/server';
  * previews, preserving the P0 hosted-runtime routes and their safeguards.
  */
 export function middleware(request: NextRequest) {
-  const previewDemo = process.env.VERCEL_ENV === 'preview' && process.env.UPLINE_PREVIEW_DEMO === 'true';
+  // Keep this Edge-safe: Preview fixtures cannot override a configured
+  // Supabase Auth boundary.
+  const previewDemo = process.env.VERCEL_ENV === 'preview'
+    && process.env.UPLINE_PREVIEW_DEMO === 'true'
+    && !(process.env.UPLINE_COMMAND_SUPABASE_ENABLED === 'true' && process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
   if (!previewDemo) return NextResponse.next();
 
   const destinations: Record<string, string> = {
