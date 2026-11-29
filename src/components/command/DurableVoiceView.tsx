@@ -1,0 +1,35 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+import type { CommandViewProps } from './types';
+import type { VoiceAction } from '@/lib/command-crm/voice-contract';
+type Snapshot = {queues:{id:string;name:string}[];lanes:{id:string;lane:number;status:string;leadId:string|null;expiresAt:string|null}[];inbound:{id:string;status:string;disposition:string|null;leadId:string|null}[]};
+const button='rounded border border-white/20 px-3 py-2 text-xs disabled:opacity-40';
+export function DurableVoiceView({workspace, inbound=false, maxLanes=3}:Pick<CommandViewProps,'workspace'> & {inbound?:boolean; maxLanes?:number}) {
+ const [data,setData]=useState<Snapshot>({queues:[],lanes:[],inbound:[]});
+ const [queue,setQueue]=useState(''); const [lanes,setLanes]=useState(1);
+ const [busy,setBusy]=useState(false); const [notice,setNotice]=useState('');
+ const [disposition,setDisposition]=useState('reviewed');
+ const request=useCallback(async(action:VoiceAction)=>{
+  const response=await fetch('/api/command/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(action)});
+  const payload=await response.json();
+  if (!response.ok || !payload.ok) throw new Error(payload.error || 'Voice unavailable.');
+  return payload.result;
+ },[]);
+ const refresh=useCallback(async()=>{setData(await request({action:'snapshot'}));},[request]);
+ useEffect(()=>{void refresh().catch(()=>setNotice('Preview voice database is not configured. No calls can be placed.'));},[refresh]);
+ async function act(action:VoiceAction) {
+  setBusy(true);setNotice('');
+  try {const result=await request(action);setNotice(result.reasons?.join(' · ') || (result.empty?'No eligible queue record to review.':'Durable preview change saved. No call placed.'));await refresh();}
+  catch(error){setNotice(error instanceof Error?error.message:'Unable to save.');} finally {setBusy(false);}
+ }
+ const name=(id:string|null)=>workspace.leads.find(l=>l.id===id)?.name || 'Unmatched / restricted caller';
+ return <section className="space-y-5 rounded-xl border border-white/10 p-5">
+ <h1 className="text-xl font-semibold">{inbound?'Durable inbound queue':'Durable dialer preflight'}</h1>
+ <p className="text-sm text-amber-200">LIVE DIALING OFF — preview reservations and wrap-up only. No provider calls, accept, transfer, SMS or email actions.</p>
+ <p className="text-xs text-slate-400">Every preflight records a blocked compliance decision. Reservation is a 10-minute review lease, never permission to dial. Provider callbacks and controlled one-lane testing remain unverified.</p>
+ <div className="flex flex-wrap gap-3"><button className={button} disabled={busy} onClick={()=>void act({action:'snapshot'})}>Refresh records</button><label className="text-xs">Disposition <select className="bg-slate-900 p-2" value={disposition} onChange={e=>setDisposition(e.target.value)}><option value="reviewed">Reviewed (no call)</option><option value="callback">Callback follow-up</option><option value="do_not_call">Do not call</option><option value="not_interested">Not interested</option></select></label></div>
+ {!inbound && <><div className="flex flex-wrap gap-3"><select aria-label="Voice queue" className="bg-slate-900 p-2" value={queue} onChange={e=>setQueue(e.target.value)}><option value="">Select configured queue</option>{data.queues.map(q=><option key={q.id} value={q.id}>{q.name}</option>)}</select><select aria-label="Preview lanes" className="bg-slate-900 p-2" value={lanes} onChange={e=>setLanes(Number(e.target.value))}>{Array.from({length:maxLanes},(_,i)=><option key={i} value={i+1}>{i+1} lane(s)</option>)}</select><button className={button} disabled={busy||!queue||data.lanes.length>0} onClick={()=>void act({action:'start',target:queue,lanes})}>Create review session</button></div><div className="grid gap-4 md:grid-cols-3">{data.lanes.map(l=><article className="space-y-3 rounded border border-white/10 p-4" key={l.id}><h2>Lane {l.lane} · {l.status}</h2><p className="text-sm">{l.leadId?name(l.leadId):'No review reservation'}</p>{l.expiresAt&&<p className="text-xs">Lease: {l.expiresAt}</p>}<button className={button} disabled={busy} onClick={()=>void act({action:'reserve',target:l.id})}>Reserve next for review</button><button className={button} disabled={busy||!l.leadId} onClick={()=>void act({action:'preflight',target:l.id})}>Recheck gates (no dial)</button><button className={button} disabled={busy||!l.leadId} onClick={()=>void act({action:'wrapup',target:l.id,disposition})}>Save review + advance</button><button className={button} disabled={busy} onClick={()=>void act({action:'stop',target:l.id})}>Close session</button></article>)}</div></>}
+ {inbound&&<div className="space-y-3">{data.inbound.map(c=><article className="flex flex-wrap items-center gap-3 rounded border border-white/10 p-3" key={c.id}><span>{name(c.leadId)} · {c.status} · {c.disposition || 'No wrap-up'}</span><button className={button} disabled={busy||Boolean(c.disposition)||!['completed','missed','voicemail','failed','blocked'].includes(c.status)} onClick={()=>void act({action:'inbound.wrapup',target:c.id,disposition})}>Save terminal-call wrap-up</button></article>)}{!data.inbound.length&&<p className="text-sm text-slate-400">No authorized durable inbound records. No synthetic provider events are created here.</p>}</div>}
+ {notice&&<p role="status" className="text-sm text-amber-100">{notice}</p>}
+ </section>;
+}

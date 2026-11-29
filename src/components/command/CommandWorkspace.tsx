@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CommandShell } from './CommandShell';
+import { DurableVoiceView } from './DurableVoiceView';
 import type { CommandViewProps } from './types';
 import { createDemoWorkspace, createEmptyWorkspace, type AgentAvailability, type DemoCall, type DemoLead } from '@/lib/demo-crm-data';
 import type { CommandView } from '@/lib/command-routes';
@@ -207,7 +208,7 @@ function MessagingPreviewView({ workspace, setWorkspace }: CommandViewProps) {
 }
 
 function DialerView(props: CommandViewProps) {
-  if (!props.demoEnabled) return <ProviderGatedView label="Dialer" title="Single-line dialing is not activated" detail="The live path requires an atomic reservation, DNC and consent checks, calling-window evaluation, device registration, signed callbacks, and Abel’s explicit approval for a controlled one-lane test." calls={props.workspace.calls.filter((call) => call.direction === 'Outbound')} />;
+  if (!props.demoEnabled) return <DurableVoiceView workspace={props.workspace} maxLanes={1} />;
   return <DialerPreviewView {...props} />;
 }
 
@@ -230,7 +231,7 @@ function DialerPreviewView({ workspace, setWorkspace }: CommandViewProps) {
 }
 
 function PowerDialerView(props: CommandViewProps) {
-  if (!props.demoEnabled) return <ProviderGatedView label="Power Dialer" title="Three-line dialing is not activated" detail="Durable lanes and compliance preflight are being built behind this gate. It will not reserve or dial a lead until the provider is configured and Abel explicitly approves a one-lane controlled test." calls={props.workspace.calls.filter((call) => call.direction === 'Outbound')} />;
+  if (!props.demoEnabled) return <DurableVoiceView workspace={props.workspace} />;
   return <PowerDialerPreviewView {...props} />;
 }
 
@@ -243,7 +244,7 @@ function PowerDialerPreviewView({ workspace, setWorkspace }: CommandViewProps) {
 }
 
 function InboundCallsView(props: CommandViewProps) {
-  if (!props.demoEnabled) return <ProviderGatedView label="Inbound Calls" title="Inbound voice is not activated" detail="Caller matching and wrap-up will write durable records only after signed provider webhooks are configured. No number, webhook, or live call is changed from this Preview." calls={props.workspace.calls.filter((call) => call.direction === 'Inbound')} />;
+  if (!props.demoEnabled) return <DurableVoiceView workspace={props.workspace} inbound />;
   return <InboundCallsPreviewView {...props} />;
 }
 
