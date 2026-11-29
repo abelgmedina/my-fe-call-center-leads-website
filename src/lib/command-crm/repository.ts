@@ -18,6 +18,7 @@ import type { CommandIdentity } from './auth';
 import { CommandAuthError } from './auth';
 import { getCommandAdminClient } from './supabase';
 import { canReadAnnouncement, canReadResource } from './content-access';
+import { policyMetrics } from './metrics';
 
 type Row = Record<string, unknown>;
 
@@ -299,18 +300,15 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
       return policyRow?.agent_profile_id === profile.id;
     });
     const profilePresence = presence.find((row) => String(row.agent_profile_id) === String(profile.id));
-    const now = new Date();
-    const monthPrefix = now.toISOString().slice(0, 7);
-    const weekFloor = new Date(now);
-    weekFloor.setUTCDate(now.getUTCDate() - 7);
+    const metrics = policyMetrics(profilePolicies);
     return {
       id: String(profile.id),
       name: fullName(profile),
       contractLevel: String(profile.onboarding_status || 'Agent'),
       availability: availability(profilePresence?.status),
-      weekAP: profilePolicies.filter((policy) => new Date(policy.effectiveDate || policy.draftDate || 0) >= weekFloor).reduce((total, policy) => total + policy.annualPremium, 0),
-      monthAP: profilePolicies.filter((policy) => (policy.effectiveDate || policy.draftDate || '').startsWith(monthPrefix)).reduce((total, policy) => total + policy.annualPremium, 0),
-      policies: profilePolicies.length,
+      weekAP: metrics.weekAP,
+      monthAP: metrics.monthAP,
+      policies: metrics.policies,
       calls: calls.filter((call) => String(call.agent_profile_id || '') === String(profile.id)).length,
     };
   });

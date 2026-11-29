@@ -7,6 +7,7 @@ import type { CommandViewProps } from './types';
 import { createDemoWorkspace, createEmptyWorkspace, type AgentAvailability, type DemoCall, type DemoLead } from '@/lib/demo-crm-data';
 import type { CommandView } from '@/lib/command-routes';
 import type { CommandMutation } from '@/lib/command-crm/repository';
+import { policyMetrics } from '@/lib/command-crm/metrics';
 import { LeadsView, LogSaleView, SmartQuoterView } from './LeadQuoterViews';
 import {
   AgencyControlView,
@@ -136,20 +137,17 @@ function useCommandWorkspace(demoEnabled: boolean) {
 }
 
 function HomeView({ workspace, setWorkspace, demoEnabled, displayName, mutate, liveData }: CommandViewProps) {
-  const activePolicies = workspace.policies.filter((policy) => policy.status === 'Active' || policy.status === 'Pending');
-  const activeAP = activePolicies.reduce((total, policy) => total + policy.annualPremium, 0);
-  const currentMonth = new Date().toISOString().slice(0, 7);
-  const thisMonthAP = workspace.policies.filter((policy) => policy.draftDate.startsWith(currentMonth)).reduce((total, policy) => total + policy.annualPremium, 0);
-  const activeClients = new Set(activePolicies.map((policy) => policy.leadId)).size;
+  const metrics = policyMetrics(workspace.policies);
+  const { activeAP, activeClients, monthAP: thisMonthAP } = metrics;
   const openRecruits = workspace.recruits.filter((recruit) => recruit.stage !== 'Activated').length;
-  const lapseRisk = workspace.policies.filter((policy) => policy.lapseRisk).length;
+  const lapseRisk = metrics.lapseRisk;
   const inbound = workspace.calls.filter((call) => call.direction === 'Inbound' && call.disposition === 'Queued').length;
   const callbacks = workspace.leads.filter((lead) => /Today/.test(lead.callbackAt)).length;
   const available = workspace.agents.filter((agent) => agent.availability === 'AVAILABLE').length;
   const pinned = workspace.announcements.filter((announcement) => announcement.pinned).slice(0, 2);
   const recentPolicies = [...workspace.policies].sort((a, b) => b.draftDate.localeCompare(a.draftDate)).slice(0, 4);
   const kpis = [
-    ['Active AP', money(activeAP), 'green'], ['This Month AP', money(thisMonthAP), 'red'], ['Active Policies', String(activePolicies.length), 'blue'], ['Active Clients', String(activeClients), 'slate'], ['Open Recruits', String(openRecruits), 'amber'], ['Lapse Risk', String(lapseRisk), lapseRisk ? 'red' : 'green'],
+    ['Active AP', money(activeAP), 'green'], ['This Month AP', money(thisMonthAP), 'red'], ['Active Policies', String(metrics.activePolicies), 'blue'], ['Active Clients', String(activeClients), 'slate'], ['Open Recruits', String(openRecruits), 'amber'], ['Lapse Risk', String(lapseRisk), lapseRisk ? 'red' : 'green'],
   ] as const;
   const quickAccess = [
     ['Smart Quoter', '/quoter', liveData ? 'Save manual quote preparation to a lead' : 'Run an illustrative FEX or Term estimate'], ['Log a Sale', '/log-a-sale', liveData ? 'Log a verified policy record' : 'Create a local demo policy'], ['Book of Business', '/book-of-business', 'Review policy totals and risk'], ['Recruiting', '/recruiting', 'Move candidates through the pipeline'], ['Leaderboard', '/leaderboard', liveData ? 'Review durable activity metrics' : 'Review demo activity metrics'], ['Resources', '/resources', liveData ? 'Open the approved library' : 'Open the preview library'],
