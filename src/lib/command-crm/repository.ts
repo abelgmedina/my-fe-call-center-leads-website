@@ -415,8 +415,8 @@ async function updateLead(identity: CommandIdentity, mutation: Extract<CommandMu
   }
   if (mutation.callbackAt !== undefined) {
     const dueAt = minuteDate(mutation.callbackAt);
-    const existingTask = asRow(await must(client.from('follow_up_tasks').select('*').eq('workspace_id', identity.workspaceId).eq('contact_id', mutation.leadId).eq('status', 'open').order('due_at', { ascending: true }).limit(1).maybeSingle()));
-    if (existingTask) await must(client.from('follow_up_tasks').update({ due_at: dueAt || new Date().toISOString() }).eq('id', existingTask.id));
+    const existingTask = asRow(await must(client.from('follow_up_tasks').select('*').eq('workspace_id', identity.workspaceId).eq('contact_id', mutation.leadId).eq('title', 'Lead callback').eq('status', 'open').order('due_at', { ascending: true }).limit(1).maybeSingle()));
+    if (existingTask) await must(client.from('follow_up_tasks').update(dueAt ? { due_at: dueAt } : { status: 'cancelled' }).eq('id', existingTask.id));
     else if (dueAt) await must(client.from('follow_up_tasks').insert({ workspace_id: identity.workspaceId, contact_id: mutation.leadId, title: 'Lead callback', due_at: dueAt, priority: 'normal' }));
   }
 }
