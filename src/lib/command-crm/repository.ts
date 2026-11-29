@@ -17,6 +17,7 @@ import type {
 import type { CommandIdentity } from './auth';
 import { CommandAuthError } from './auth';
 import { getCommandAdminClient } from './supabase';
+import { canReadAnnouncement, canReadResource } from './content-access';
 
 type Row = Record<string, unknown>;
 
@@ -323,11 +324,7 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
     updatedAt: displayDate(row.updated_at || row.created_at),
   }));
 
-  const visibleAnnouncements = announcements.filter((row) => {
-    if (isOwner) return true;
-    const audience = row.audience_role;
-    return !audience || audience === identity.role;
-  });
+  const visibleAnnouncements = announcements.filter((row) => canReadAnnouncement(row, identity.role));
   const announcementRows: DemoAnnouncement[] = visibleAnnouncements.map((row) => ({
     id: String(row.id),
     title: String(row.title),
@@ -339,7 +336,7 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
 
   const assignedResourceIds = new Set(resourceAssignments.map((row) => String(row.resource_id)));
   const resourceRows: DemoResource[] = resources
-    .filter((row) => isOwner || (row.visibility === 'agency' && row.published_at) || (row.visibility === 'assigned' && assignedResourceIds.has(String(row.id))))
+    .filter((row) => canReadResource(row, identity.role, assignedResourceIds))
     .map((row) => ({
       id: String(row.id),
       title: String(row.title),
