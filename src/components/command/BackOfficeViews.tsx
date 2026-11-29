@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import type { DemoPolicy, DemoRecruit } from '@/lib/demo-crm-data';
 import type { CommandViewProps } from './types';
+import { CommandAI } from './CommandAI';
 
 const money = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
 const monthlyMoney = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
@@ -166,7 +167,7 @@ export function AIUplineView({ workspace, demoEnabled }: CommandViewProps) {
     setChat((current) => [...current, { id: Date.now(), role: 'agent', body: clean }, reply]);
     setQuestion('');
   }
-  if (!demoEnabled) return <Empty title="AI Upline is available in the Preview demo." />;
+  if (!demoEnabled) return <CommandAI />;
   return <div className="space-y-5">
     <Head kicker="Front office · grounded preview assistant" title="AI Upline"><Badge tone="amber">No real knowledge base loaded</Badge></Head>
     <Panel className="overflow-hidden"><div className="min-h-[420px] space-y-4 p-4 sm:p-6">{chat.map((line) => <div key={line.id} className={'max-w-3xl rounded-lg border p-3 text-sm leading-6 ' + (line.role === 'agent' ? 'ml-auto border-red-400/20 bg-red-500/10 text-red-50' : 'border-white/[0.09] bg-black/20 text-slate-300')}><p className="mb-1 text-[9px] font-black uppercase tracking-[0.16em] text-slate-500">{line.role === 'agent' ? 'You' : 'AI Upline · Preview'}</p>{line.body}{line.citation ? <p className="mt-3 border-t border-white/[0.08] pt-2 text-xs text-red-200">Citation: {line.citation}</p> : null}</div>)}</div><form onSubmit={(event) => { event.preventDefault(); ask(); }} className="flex gap-2 border-t border-white/[0.08] p-3"><input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask about the illustrative preview library…" className="min-w-0 flex-1 rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-sm text-white placeholder:text-slate-600" /><button type="submit" className="rounded-md bg-red-500 px-4 py-2 text-xs font-bold text-white hover:bg-red-400">Ask</button></form></Panel>
