@@ -1,0 +1,4 @@
+.openclaw
+.git
+.env*
+*.log
