@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { boundedJSON, parseAITopic, selectAISources, validateAIOutput, requestAIExcerpts } from '../../src/lib/command-crm/ai-core';
+import { boundedJSON, EXTRACTIVE_MESSAGE, parseAIResult, parseAITopic, selectAISources, validateAIOutput, requestAIExcerpts } from '../../src/lib/command-crm/ai-core';
 import { parseCommandAIConfig } from '../../src/lib/command-crm/ai-config';
 const source = { id: 'approved-1', title: 'Manual quotes', text: 'Use approved carrier tools for a manual quote. Never infer eligibility.' };
 const published = { id: source.id, title: source.title, description: source.text, published_at: '2026-01-01', visibility: 'agency' };
@@ -28,6 +28,13 @@ test('reject invented source, premium, paraphrase and oversized output', () => {
   const valid = validateAIOutput({ answer: 'Invented answer ignored', citations: [{ sourceId: source.id, excerpt: source.text }] }, [source]);
   assert.equal(valid.status, 'grounded');
   assert.ok(!JSON.stringify(valid).includes('Invented'));
+});
+test('browser result boundary permits only fixed extractive response shapes', () => {
+  const grounded = { status: 'grounded', message: EXTRACTIVE_MESSAGE, citations: [{ sourceId: source.id, title: source.title, excerpt: source.text }] };
+  assert.deepEqual(parseAIResult(grounded), grounded);
+  assert.equal(parseAIResult({ ...grounded, message: 'Provider-authored claim' }), null);
+  assert.equal(parseAIResult({ ...grounded, citations: [...grounded.citations, grounded.citations[0]] }), null);
+  assert.equal(parseAIResult({ status: 'missing_knowledge', message: 'invented reason', citations: [] }), null);
 });
 test('Responses mock uses dedicated config, bounded structured output, no storage/tools', async () => {
   const result = await requestAIExcerpts({ key: 'test-only', model: 'test-model' }, 'quoting', [source], async (url, init) => {

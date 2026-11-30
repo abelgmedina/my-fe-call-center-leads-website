@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { AI_TOPICS, type AITopic, type AIResult } from '@/lib/command-crm/ai-core';
+import { AI_TOPICS, parseAIResult, type AITopic, type AIResult } from '@/lib/command-crm/ai-core';
 export function CommandAI() {
   const [topic, setTopic] = useState<AITopic>('resources');
   const [result, setResult] = useState<AIResult | null>(null);
@@ -12,8 +12,10 @@ export function CommandAI() {
     try {
       const response = await fetch('/api/command/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic }), signal: AbortSignal.timeout(20000) });
       const body = await response.json();
-      if (!response.ok || !body.ok) { setError(body.error || 'Preview AI is unavailable.'); return; }
-      setResult(body.result);
+      if (!response.ok || !body.ok) { setError(typeof body.error === 'string' ? body.error : 'Preview AI is unavailable.'); return; }
+      const parsed = parseAIResult(body.result);
+      if (!parsed) { setError('Preview AI returned an unsafe response.'); return; }
+      setResult(parsed);
     } catch { setError('Preview AI is unavailable. Please try again later.'); }
     finally { setBusy(false); }
   }
