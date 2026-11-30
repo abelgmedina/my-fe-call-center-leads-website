@@ -5,7 +5,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CommandShell } from './CommandShell';
 import { DurableVoiceView } from './DurableVoiceView';
 import type { CommandViewProps } from './types';
-import { createDemoWorkspace, createEmptyWorkspace, type AgentAvailability, type DemoCall, type DemoLead } from '@/lib/demo-crm-data';
+import { createDemoWorkspace } from '@/lib/command-crm/preview-fixtures';
+import { createEmptyCommandWorkspace, type AgentAvailability, type CommandCall, type CommandLead } from '@/lib/command-crm/types';
 import type { CommandView } from '@/lib/command-routes';
 import type { CommandMutation } from '@/lib/command-crm/repository';
 import { policyMetrics } from '@/lib/command-crm/metrics';
@@ -74,13 +75,13 @@ function timestamp() {
 }
 
 function useCommandWorkspace(demoEnabled: boolean) {
-  const [workspace, setWorkspace] = useState(() => demoEnabled ? createDemoWorkspace() : createEmptyWorkspace());
+  const [workspace, setWorkspace] = useState(() => demoEnabled ? createDemoWorkspace() : createEmptyCommandWorkspace());
   const [hydrated, setHydrated] = useState(false);
   const [error, setError] = useState('');
 
   const refresh = useCallback(async () => {
     const response = await fetch('/api/command/snapshot', { cache: 'no-store' });
-    const payload = await response.json().catch(() => null) as { workspace?: ReturnType<typeof createEmptyWorkspace>; error?: string } | null;
+    const payload = await response.json().catch(() => null) as { workspace?: ReturnType<typeof createEmptyCommandWorkspace>; error?: string } | null;
     if (!response.ok || !payload?.workspace) throw new Error(payload?.error || 'Command data is unavailable.');
     setWorkspace(payload.workspace);
   }, []);
@@ -90,7 +91,7 @@ function useCommandWorkspace(demoEnabled: boolean) {
       setHydrated(false);
       setError('');
       void refresh().catch((reason: unknown) => {
-        setWorkspace(createEmptyWorkspace());
+        setWorkspace(createEmptyCommandWorkspace());
         setError(reason instanceof Error ? reason.message : 'Command data is unavailable.');
       }).finally(() => setHydrated(true));
       return;
@@ -129,7 +130,7 @@ function useCommandWorkspace(demoEnabled: boolean) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ mutation }),
     });
-    const payload = await response.json().catch(() => null) as { workspace?: ReturnType<typeof createEmptyWorkspace>; error?: string } | null;
+    const payload = await response.json().catch(() => null) as { workspace?: ReturnType<typeof createEmptyCommandWorkspace>; error?: string } | null;
     if (!response.ok || !payload?.workspace) throw new Error(payload?.error || 'The change could not be saved.');
     setWorkspace(payload.workspace);
   }, [demoEnabled]);
@@ -182,7 +183,7 @@ function MetricTile({ label, value, href }: { label: string; value: string; href
   return <Link href={href} className="rounded-md border border-white/[0.08] bg-black/15 p-3 transition hover:border-red-400/30"><p className="text-[9px] font-black uppercase tracking-[0.12em] text-slate-500">{label}</p><p className="mt-2 text-xl font-semibold text-white">{value}</p></Link>;
 }
 
-function ProviderGatedView({ label, title, detail, calls = [] }: { label: string; title: string; detail: string; calls?: DemoCall[] }) {
+function ProviderGatedView({ label, title, detail, calls = [] }: { label: string; title: string; detail: string; calls?: CommandCall[] }) {
   return <div className="space-y-5"><section className="flex flex-col gap-3 border-b border-white/[0.08] pb-5"><Kicker>{label}</Kicker><div><h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">{title}</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">{detail}</p></div><Badge tone="amber">Provider action locked</Badge></section><Card className="border-amber-400/20 bg-amber-500/[0.045] p-5"><p className="text-sm font-semibold text-amber-100">The durable Preview CRM is connected, but provider activity is not.</p><p className="mt-2 max-w-3xl text-sm leading-6 text-amber-100/75">No message is sent, no number is called, and no provider configuration is changed from this screen. Enabling the next step requires the controlled provider setup and Abel’s explicit approval.</p></Card>{calls.length ? <Card className="overflow-hidden"><div className="border-b border-white/[0.08] px-5 py-4"><Kicker>Durable call history</Kicker><h2 className="mt-1 text-lg font-semibold">Recorded workflow state</h2></div><div className="divide-y divide-white/[0.06]">{calls.slice(0, 12).map((call) => <div key={call.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm"><span className="font-semibold text-white">{call.leadName}</span><span className="text-slate-500">{call.direction} · {call.disposition}</span><span className="ml-auto text-xs text-slate-600">{call.at}</span></div>)}</div></Card> : null}</div>;
 }
 
@@ -223,7 +224,7 @@ function DialerPreviewView({ workspace, setWorkspace }: CommandViewProps) {
     if (!lead) return;
     const at = timestamp();
     const nextStage = disposition === 'Quoted' ? 'Quoted' : disposition === 'Appointment set' ? 'Appointment' : 'Contacted';
-    const call: DemoCall = { id: `call-demo-${workspace.calls.length + 1}`, leadId: lead.id, leadName: lead.name, direction: 'Outbound', disposition, at, duration: 'Demo', note: note || 'Preview dialer disposition logged locally.' };
+    const call: CommandCall = { id: `call-demo-${workspace.calls.length + 1}`, leadId: lead.id, leadName: lead.name, direction: 'Outbound', disposition, at, duration: 'Demo', note: note || 'Preview dialer disposition logged locally.' };
     setWorkspace((current) => ({ ...current, leads: current.leads.map((item) => item.id === lead.id ? { ...item, stage: nextStage, lastActivity: 'Just now' } : item), calls: [call, ...current.calls], timeline: [...current.timeline, { id: `evt-dialer-${current.timeline.length + 1}`, leadId: lead.id, kind: 'disposition', title: `Dialer disposition · ${disposition}`, detail: note || 'No phone call was placed. This is a preview event.', at }] }));
     setNote('');
   };
@@ -254,11 +255,11 @@ function InboundCallsPreviewView({ workspace, setWorkspace }: CommandViewProps) 
   const simulateInbound = () => {
     const id = `lead-demo-${Date.now()}`;
     const now = timestamp();
-    const lead: DemoLead = { id, name: 'Sam Preview', phone: '(555) 010-0450', email: 'sam.preview@example.test', state: 'CA', age: 65, source: 'Facebook Lead Form · Demo', stage: 'New', assignedTo: 'Jordan Rowe', score: 79, consent: 'Documented', callbackAt: 'Today · 4:30 PM', lastActivity: 'Just now', tags: ['inbound', 'simulated'] };
-    const call: DemoCall = { id: `call-${Date.now()}`, leadId: id, leadName: lead.name, direction: 'Inbound', disposition: 'Queued', at: now, duration: '—', note: 'Simulated preview inbound call. No telecom event was received.' };
+    const lead: CommandLead = { id, name: 'Sam Preview', phone: '(555) 010-0450', email: 'sam.preview@example.test', state: 'CA', age: 65, source: 'Facebook Lead Form · Demo', stage: 'New', assignedTo: 'Jordan Rowe', score: 79, consent: 'Documented', callbackAt: 'Today · 4:30 PM', lastActivity: 'Just now', tags: ['inbound', 'simulated'] };
+    const call: CommandCall = { id: `call-${Date.now()}`, leadId: id, leadName: lead.name, direction: 'Inbound', disposition: 'Queued', at: now, duration: '—', note: 'Simulated preview inbound call. No telecom event was received.' };
     setWorkspace((current) => ({ ...current, leads: [lead, ...current.leads], calls: [call, ...current.calls], timeline: [...current.timeline, { id: `evt-${Date.now()}`, leadId: id, kind: 'call', title: 'Simulated inbound call queued', detail: 'Preview-only local event; no provider traffic.', at: now }] }));
   };
-  const accept = (call: DemoCall) => setWorkspace((current) => ({ ...current, calls: current.calls.map((item) => item.id === call.id ? { ...item, disposition: 'Accepted' } : item), leads: current.leads.map((lead) => lead.id === call.leadId ? { ...lead, stage: 'Contacted', lastActivity: 'Just now' } : lead), timeline: [...current.timeline, { id: `evt-${Date.now()}`, leadId: call.leadId, kind: 'disposition', title: 'Demo inbound accepted', detail: 'Accepted locally in preview. No telephone connection was made.', at: timestamp() }] }));
+  const accept = (call: CommandCall) => setWorkspace((current) => ({ ...current, calls: current.calls.map((item) => item.id === call.id ? { ...item, disposition: 'Accepted' } : item), leads: current.leads.map((lead) => lead.id === call.leadId ? { ...lead, stage: 'Contacted', lastActivity: 'Just now' } : lead), timeline: [...current.timeline, { id: `evt-${Date.now()}`, leadId: call.leadId, kind: 'disposition', title: 'Demo inbound accepted', detail: 'Accepted locally in preview. No telephone connection was made.', at: timestamp() }] }));
   return <div className="space-y-5"><PageIntro label="Inbound Calls" title="Live-screen workflow, safely simulated." detail="Availability changes and queue accepts are local preview state; the real inbound provider is not connected." /><section className="grid gap-5 xl:grid-cols-[0.72fr_1.28fr]"><Card className="p-5"><Kicker>Agent presence</Kicker><h2 className="mt-2 text-xl font-semibold">{workspace.availability === 'OFF' ? 'Off' : workspace.availability[0] + workspace.availability.slice(1).toLowerCase()}</h2><div className="mt-5 grid grid-cols-3 gap-2">{(['AVAILABLE', 'BREAK', 'OFF'] as AgentAvailability[]).map((status) => <ActionButton key={status} tone={status === 'AVAILABLE' ? 'green' : 'slate'} onClick={() => setAvailability(status)} className={workspace.availability === status ? 'ring-1 ring-red-300/60' : ''}>{status === 'OFF' ? 'Off' : status[0] + status.slice(1).toLowerCase()}</ActionButton>)}</div><div className="mt-5 rounded-md border border-white/[0.08] bg-black/20 p-3"><p className="text-xs font-semibold text-white">Provider state: disconnected</p><p className="mt-1 text-[11px] leading-5 text-slate-500">When real inbound is authorized, it must use signed callbacks, durable queue state, consent/disclosure controls, and actual agent device readiness.</p></div><ActionButton onClick={simulateInbound} className="mt-5 w-full">Simulate demo inbound</ActionButton></Card><Card className="overflow-hidden"><div className="flex items-center justify-between border-b border-white/[0.08] p-5"><div><Kicker>Live inbound queue</Kicker><h2 className="mt-2 text-xl font-semibold">Incoming lead screen</h2></div><Badge tone="red">Demo signal</Badge></div><div className="divide-y divide-white/[0.06]">{inbound.map((call) => { const lead = workspace.leads.find((item) => item.id === call.leadId); return <div key={call.id} className="flex flex-wrap items-center gap-4 p-4"><div className="grid h-9 w-9 place-items-center rounded-full bg-red-500/15 text-sm text-red-200">↙</div><div className="min-w-[180px] flex-1"><p className="text-sm font-semibold text-white">{call.leadName}</p><p className="mt-1 text-xs text-slate-500">{lead?.phone || 'No number'} · {lead?.state || '—'} · {call.at}</p></div><Badge tone={call.disposition === 'Accepted' ? 'green' : 'amber'}>{call.disposition}</Badge><ActionButton disabled={call.disposition === 'Accepted'} onClick={() => accept(call)}>Accept locally</ActionButton></div>; })}{!inbound.length ? <Empty label="No demo inbound calls in queue." /> : null}</div></Card></section></div>;
 }
 

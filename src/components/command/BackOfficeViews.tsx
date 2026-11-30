@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import type { DemoPolicy, DemoRecruit } from '@/lib/demo-crm-data';
+import type { CommandPolicy, CommandRecruit } from '@/lib/command-crm/types';
 import type { CommandViewProps } from './types';
 import { CommandAI } from './CommandAI';
 
@@ -30,12 +30,12 @@ function Metric({ label, value, tone = 'slate' }: { label: string; value: string
   return <Panel className={'border-l-2 p-4 ' + accents[tone]}><p className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-500">{label}</p><p className="mt-2 text-2xl font-semibold text-white">{value}</p></Panel>;
 }
 
-const policyStatuses: DemoPolicy['status'][] = ['Active', 'Pending', 'Lapse risk', 'Draft'];
-const recruitStages: DemoRecruit['stage'][] = ['New', 'Interview', 'Contracting', 'Activated'];
+const policyStatuses: CommandPolicy['status'][] = ['Active', 'Pending', 'Lapse risk', 'Draft'];
+const recruitStages: CommandRecruit['stage'][] = ['New', 'Interview', 'Contracting', 'Activated'];
 
 export function BookOfBusinessView({ workspace, setWorkspace, demoEnabled, liveData, mutate }: CommandViewProps) {
   const [query, setQuery] = useState('');
-  const [status, setStatus] = useState<'All' | DemoPolicy['status']>('All');
+  const [status, setStatus] = useState<'All' | CommandPolicy['status']>('All');
   const [notice, setNotice] = useState('');
   const policies = useMemo(() => workspace.policies.filter((policy) => {
     const contains = (policy.client + ' ' + policy.carrier + ' ' + policy.product).toLowerCase().includes(query.toLowerCase());
@@ -49,7 +49,7 @@ export function BookOfBusinessView({ workspace, setWorkspace, demoEnabled, liveD
     const lead = workspace.leads[0];
     setWorkspace((current) => ({ ...current, policies: [{ id: 'pol-demo-' + Date.now(), leadId: lead.id, client: lead.name, carrier: 'Illustrative carrier · demo', product: 'Final Expense', faceAmount: 10000, premium: 0, annualPremium: 0, effectiveDate: '2026-12-01', status: 'Draft', draftDate: '2026-11-24', writingNumber: 'DEMO-DRAFT', lapseRisk: false }, ...current.policies] }));
   }
-  async function updateStatus(policy: DemoPolicy, nextStatus: DemoPolicy['status']) {
+  async function updateStatus(policy: CommandPolicy, nextStatus: CommandPolicy['status']) {
     if (demoEnabled) return;
     setNotice('');
     try {
@@ -63,8 +63,8 @@ export function BookOfBusinessView({ workspace, setWorkspace, demoEnabled, liveD
     <Head kicker="Back office · policy operations" title="Book of Business"><button type="button" disabled={!demoEnabled} onClick={addDraft} className="rounded-md bg-red-500 px-3 py-2 text-xs font-bold text-white hover:bg-red-400 disabled:cursor-not-allowed disabled:opacity-40">{demoEnabled ? '+ Add draft policy' : 'Use Log a Sale'}</button></Head>
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Metric label="Active AP" value={money(activeAP)} tone="green" /><Metric label="Pending AP" value={money(pendingAP)} tone="amber" /><Metric label="Active policies" value={String(workspace.policies.filter((policy) => policy.status === 'Active').length)} /><Metric label="Lapse risk" value={String(lapseRisk)} tone={lapseRisk ? 'red' : 'green'} /></div>
     <Panel className="overflow-hidden">
-      <div className="flex flex-wrap items-center gap-3 border-b border-white/[0.08] p-4"><input aria-label="Search policies" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search client, product, or carrier" className="min-w-[220px] flex-1 rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-sm text-white placeholder:text-slate-600" /><select value={status} onChange={(event) => setStatus(event.target.value as 'All' | DemoPolicy['status'])} className="rounded-md border border-white/[0.1] bg-[#151820] px-3 py-2 text-sm text-slate-200"><option>All</option>{policyStatuses.map((item) => <option key={item}>{item}</option>)}</select></div>
-      <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead className="bg-white/[0.025] text-[10px] font-black uppercase tracking-[0.14em] text-slate-500"><tr><th className="px-4 py-3">Client</th><th className="px-4 py-3">Carrier / Product</th><th className="px-4 py-3">Face</th><th className="px-4 py-3">Premium</th><th className="px-4 py-3">AP</th><th className="px-4 py-3">Effective</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Writing #</th></tr></thead><tbody>{policies.map((policy) => <tr key={policy.id} className="border-t border-white/[0.07] text-slate-300"><td className="px-4 py-3 font-semibold text-white">{policy.client}</td><td className="px-4 py-3"><p>{policy.carrier}</p><p className="mt-0.5 text-xs text-slate-500">{policy.product}</p></td><td className="px-4 py-3">{money(policy.faceAmount)}</td><td className="px-4 py-3">{monthlyMoney(policy.premium)}/mo</td><td className="px-4 py-3 font-semibold">{money(policy.annualPremium)}</td><td className="px-4 py-3 text-slate-400">{policy.effectiveDate}</td><td className="px-4 py-3">{liveData ? <select aria-label={`Policy status for ${policy.client}`} value={policy.status} onChange={(event) => { void updateStatus(policy, event.target.value as DemoPolicy['status']); }} className="rounded border border-white/[0.1] bg-black/20 px-2 py-1 text-xs text-slate-200"><option>Active</option><option>Pending</option><option>Lapse risk</option><option>Draft</option></select> : <Badge tone={policy.lapseRisk ? 'red' : policy.status === 'Active' ? 'green' : policy.status === 'Pending' ? 'amber' : 'slate'}>{policy.status}</Badge>}</td><td className="px-4 py-3 font-mono text-xs text-slate-500">{policy.writingNumber}</td></tr>)}</tbody></table></div>
+      <div className="flex flex-wrap items-center gap-3 border-b border-white/[0.08] p-4"><input aria-label="Search policies" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search client, product, or carrier" className="min-w-[220px] flex-1 rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-sm text-white placeholder:text-slate-600" /><select value={status} onChange={(event) => setStatus(event.target.value as 'All' | CommandPolicy['status'])} className="rounded-md border border-white/[0.1] bg-[#151820] px-3 py-2 text-sm text-slate-200"><option>All</option>{policyStatuses.map((item) => <option key={item}>{item}</option>)}</select></div>
+      <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead className="bg-white/[0.025] text-[10px] font-black uppercase tracking-[0.14em] text-slate-500"><tr><th className="px-4 py-3">Client</th><th className="px-4 py-3">Carrier / Product</th><th className="px-4 py-3">Face</th><th className="px-4 py-3">Premium</th><th className="px-4 py-3">AP</th><th className="px-4 py-3">Effective</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Writing #</th></tr></thead><tbody>{policies.map((policy) => <tr key={policy.id} className="border-t border-white/[0.07] text-slate-300"><td className="px-4 py-3 font-semibold text-white">{policy.client}</td><td className="px-4 py-3"><p>{policy.carrier}</p><p className="mt-0.5 text-xs text-slate-500">{policy.product}</p></td><td className="px-4 py-3">{money(policy.faceAmount)}</td><td className="px-4 py-3">{monthlyMoney(policy.premium)}/mo</td><td className="px-4 py-3 font-semibold">{money(policy.annualPremium)}</td><td className="px-4 py-3 text-slate-400">{policy.effectiveDate}</td><td className="px-4 py-3">{liveData ? <select aria-label={`Policy status for ${policy.client}`} value={policy.status} onChange={(event) => { void updateStatus(policy, event.target.value as CommandPolicy['status']); }} className="rounded border border-white/[0.1] bg-black/20 px-2 py-1 text-xs text-slate-200"><option>Active</option><option>Pending</option><option>Lapse risk</option><option>Draft</option></select> : <Badge tone={policy.lapseRisk ? 'red' : policy.status === 'Active' ? 'green' : policy.status === 'Pending' ? 'amber' : 'slate'}>{policy.status}</Badge>}</td><td className="px-4 py-3 font-mono text-xs text-slate-500">{policy.writingNumber}</td></tr>)}</tbody></table></div>
     </Panel>
     {notice ? <p role="status" className="text-xs text-amber-100">{notice}</p> : null}
     <p className="text-xs text-slate-500">{liveData ? 'Policies are durable records. Updating a status recalculates CRM metrics; it does not submit an application or infer a premium.' : 'All policy fields are fictional preview records. A draft stays in this browser only and never creates an application or policy.'}</p>

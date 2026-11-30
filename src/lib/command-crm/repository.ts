@@ -1,19 +1,6 @@
 import 'server-only';
 
-import type {
-  AgentAvailability,
-  DemoAgent,
-  DemoAnnouncement,
-  DemoCall,
-  DemoLead,
-  DemoPolicy,
-  DemoQuote,
-  DemoRecruit,
-  DemoResource,
-  DemoTimelineItem,
-  DemoWorkspace,
-  LeadStage,
-} from '@/lib/demo-crm-data';
+import type { AgentAvailability, CommandAgent, CommandAnnouncement, CommandCall, CommandLead, CommandPolicy, CommandQuote, CommandRecruit, CommandResource, CommandTimelineItem, CommandWorkspace, LeadStage } from './types';
 import type { CommandIdentity } from './auth';
 import { CommandAuthError } from './auth';
 import { getCommandAdminClient } from './supabase';
@@ -24,7 +11,7 @@ import { manualQuotePreparation } from './quote-intake';
 type Row = Record<string, unknown>;
 
 export type CommandSnapshot = {
-  workspace: DemoWorkspace;
+  workspace: CommandWorkspace;
   role: CommandIdentity['role'];
   displayName: string;
   liveData: true;
@@ -45,7 +32,7 @@ export type CommandMutation =
   | { type: 'recruit.update'; candidateId: string; stage: string };
 
 const STAGES: LeadStage[] = ['New', 'Contacted', 'Quoted', 'Appointment', 'Application', 'Closed'];
-const POLICY_STATUS: Record<string, DemoPolicy['status']> = {
+const POLICY_STATUS: Record<string, CommandPolicy['status']> = {
   active: 'Active',
   pending: 'Pending',
   lapse_risk: 'Lapse risk',
@@ -102,7 +89,7 @@ function dollars(value: unknown) {
   return cents(value) / 100;
 }
 
-function statusForPolicy(value: unknown): DemoPolicy['status'] {
+function statusForPolicy(value: unknown): CommandPolicy['status'] {
   return POLICY_STATUS[String(value || '').toLowerCase()] || 'Draft';
 }
 
@@ -231,7 +218,7 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
   const leadProfileByContact = new Map(assignments.map((row) => [String(row.contact_id), asRow(row.lead_profile) || {}]));
   const permissionByContact = new Map(permissions.map((row) => [String(row.contact_id), row]));
 
-  const leads: DemoLead[] = contacts.filter((contact) => assignmentByContact.has(String(contact.id))).map((contact) => {
+  const leads: CommandLead[] = contacts.filter((contact) => assignmentByContact.has(String(contact.id))).map((contact) => {
     const id = String(contact.id);
     const assignment = assignmentByContact.get(id);
     const profile = leadProfileByContact.get(id);
@@ -259,7 +246,7 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
     };
   });
 
-  const timeline: DemoTimelineItem[] = activities.map((row) => ({
+  const timeline: CommandTimelineItem[] = activities.map((row) => ({
     id: String(row.id),
     leadId: String(row.contact_id || ''),
     kind: row.kind === 'call' ? 'call' : row.kind === 'sms' ? 'text' : row.kind === 'system' ? 'disposition' : 'note',
@@ -268,7 +255,7 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
     at: displayDate(row.created_at),
   }));
 
-  const quoteRows: DemoQuote[] = quotes.map((row) => {
+  const quoteRows: CommandQuote[] = quotes.map((row) => {
     const intake = asRow(row.intake) || {};
     const contact = contactById.get(String(row.contact_id));
     return {
@@ -286,7 +273,7 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
     };
   });
 
-  const book: DemoPolicy[] = policies.map((row) => {
+  const book: CommandPolicy[] = policies.map((row) => {
     const contact = contactById.get(String(row.contact_id));
     return {
       id: String(row.id),
@@ -305,7 +292,7 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
     };
   });
 
-  const agents: DemoAgent[] = profiles.map((profile) => {
+  const agents: CommandAgent[] = profiles.map((profile) => {
     const profilePolicies = book.filter((policy) => {
       const policyRow = policies.find((row) => String(row.id) === policy.id);
       return policyRow?.agent_profile_id === profile.id;
@@ -324,7 +311,7 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
     };
   });
 
-  const recruits: DemoRecruit[] = recruiting.map((row) => ({
+  const recruits: CommandRecruit[] = recruiting.map((row) => ({
     id: String(row.id),
     name: String(row.full_name || 'Unnamed candidate'),
     email: String(row.email || ''),
@@ -334,7 +321,7 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
   }));
 
   const visibleAnnouncements = announcements.filter((row) => canReadAnnouncement(row, identity.role));
-  const announcementRows: DemoAnnouncement[] = visibleAnnouncements.map((row) => ({
+  const announcementRows: CommandAnnouncement[] = visibleAnnouncements.map((row) => ({
     id: String(row.id),
     title: String(row.title),
     body: String(row.body),
@@ -344,7 +331,7 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
   }));
 
   const assignedResourceIds = new Set(resourceAssignments.map((row) => String(row.resource_id)));
-  const resourceRows: DemoResource[] = resources
+  const resourceRows: CommandResource[] = resources
     .filter((row) => canReadResource(row, identity.role, assignedResourceIds))
     .map((row) => ({
       id: String(row.id),
@@ -357,7 +344,7 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
       ...(typeof row.resource_url === 'string' && row.resource_url ? { sourceUrl: row.resource_url } : {}),
     }));
 
-  const callRows: DemoCall[] = calls.map((row) => {
+  const callRows: CommandCall[] = calls.map((row) => {
     const contact = contactById.get(String(row.contact_id));
     const startedAt = iso(row.started_at);
     const endedAt = iso(row.ended_at);
