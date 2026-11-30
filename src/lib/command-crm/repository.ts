@@ -342,7 +342,8 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
       category: String(row.category),
       summary: String(row.description || ''),
       asOf: displayDate(row.published_at || row.updated_at || row.created_at),
-      access: row.visibility === 'assigned' ? 'Manager' : 'Agency',
+      access: row.visibility === 'assigned' ? 'Assigned' : row.visibility === 'owner' ? 'Owner' : 'Agency',
+      visibility: row.visibility === 'assigned' ? 'assigned' : row.visibility === 'owner' ? 'owner' : 'agency',
       ...(typeof row.resource_url === 'string' && row.resource_url ? { sourceUrl: row.resource_url } : {}),
     }));
 

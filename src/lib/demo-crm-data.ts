@@ -110,7 +110,8 @@ export type DemoResource = {
   category: string;
   summary: string;
   asOf: string;
-  access: 'Agency' | 'Manager';
+  access: 'Agency' | 'Assigned' | 'Owner';
+  visibility?: 'agency' | 'assigned' | 'owner';
   sourceUrl?: string;
 };
 
@@ -214,7 +215,7 @@ const seed: DemoWorkspace = {
     { id: 'res-001', title: 'Final Expense Discovery Framework · Demo', category: 'Script', summary: 'Illustrative intake checkpoints: consent, goal, budget, beneficiary, and next action.', asOf: 'Nov 2026 · demo card', access: 'Agency' },
     { id: 'res-002', title: 'Call Consent & DNC Checklist · Demo', category: 'Compliance', summary: 'Preview-only checklist for consent, local calling window, and recordkeeping prompts.', asOf: 'Nov 2026 · demo card', access: 'Agency' },
     { id: 'res-003', title: 'Carrier Directory Placeholder · Demo', category: 'Carrier info', summary: 'No real carrier phones, e-apps, or underwriting rules have been imported into this preview.', asOf: 'Nov 2026 · demo card', access: 'Agency' },
-    { id: 'res-004', title: 'Agent Onboarding Scorecard · Demo', category: 'Training', summary: 'Illustrative manager checklist for recruiting milestones and first-call readiness.', asOf: 'Nov 2026 · demo card', access: 'Manager' },
+    { id: 'res-004', title: 'Agent Onboarding Scorecard · Demo', category: 'Training', summary: 'Illustrative manager checklist for recruiting milestones and first-call readiness.', asOf: 'Nov 2026 · demo card', access: 'Assigned' },
   ],
   templates: [
     { id: 'tmpl-001', title: 'New lead acknowledgement · Demo', channel: 'SMS', body: 'Hi {{first_name}}, thanks for requesting information. What time works for a quick review?', status: 'Approved for preview' },
