@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { CommandAuthError, requireCommandIdentity } from '@/lib/command-crm/auth';
 import { applyCommandMutation, loadCommandSnapshot, type CommandMutation } from '@/lib/command-crm/repository';
+import { policyCorrection } from '@/lib/command-crm/policy-correction';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -51,7 +52,7 @@ function failure(error: unknown) {
   return NextResponse.json({ ok: false, error: 'The change could not be saved.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
 }
 
-function readMutation(value: unknown): CommandMutation | null {
+export function readMutation(value: unknown): CommandMutation | null {
   if (!value || typeof value !== 'object') return null;
   const candidate = value as Record<string, unknown>;
   if (typeof candidate.type !== 'string' || !allowed.has(candidate.type as CommandMutation['type'])) return null;
@@ -101,10 +102,8 @@ function readMutation(value: unknown): CommandMutation | null {
     return { type: 'policy.log', leadId, carrier, product, faceAmount, monthlyPremium, annualPremium, effectiveDate, status, ...(writingNumber !== undefined && writingNumber !== null ? { writingNumber } : {}), lapseRisk: candidate.lapseRisk === true };
   }
   if (candidate.type === 'policy.update') {
-    const policyId = id(candidate.policyId);
-    const status = typeof candidate.status === 'string' && policyStatuses.has(candidate.status) ? candidate.status as 'Active' | 'Pending' | 'Lapse risk' | 'Draft' : null;
-    if (!policyId || !status || (candidate.lapseRisk !== undefined && typeof candidate.lapseRisk !== 'boolean')) return null;
-    return { type: 'policy.update', policyId, status, ...(typeof candidate.lapseRisk === 'boolean' ? { lapseRisk: candidate.lapseRisk } : {}) };
+    const correction = policyCorrection(candidate);
+    return correction ? { type: 'policy.update', ...correction } : null;
   }
   if (candidate.type === 'presence.set') {
     return typeof candidate.status === 'string' && presenceStatuses.has(candidate.status) ? { type: 'presence.set', status: candidate.status as 'AVAILABLE' | 'BREAK' | 'OFF' } : null;

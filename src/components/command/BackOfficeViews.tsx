@@ -37,6 +37,14 @@ export function BookOfBusinessView({ workspace, setWorkspace, demoEnabled, liveD
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<'All' | CommandPolicy['status']>('All');
   const [notice, setNotice] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [carrier, setCarrier] = useState('');
+  const [product, setProduct] = useState('');
+  const [faceAmount, setFaceAmount] = useState('');
+  const [monthlyPremium, setMonthlyPremium] = useState('');
+  const [effectiveDate, setEffectiveDate] = useState('');
+  const [writingNumber, setWritingNumber] = useState('');
   const policies = useMemo(() => workspace.policies.filter((policy) => {
     const contains = (policy.client + ' ' + policy.carrier + ' ' + policy.product).toLowerCase().includes(query.toLowerCase());
     return contains && (status === 'All' || policy.status === status);
@@ -52,19 +60,41 @@ export function BookOfBusinessView({ workspace, setWorkspace, demoEnabled, liveD
   async function updateStatus(policy: CommandPolicy, nextStatus: CommandPolicy['status']) {
     if (demoEnabled) return;
     setNotice('');
+    setSavingId(policy.id);
     try {
       await mutate({ type: 'policy.update', policyId: policy.id, status: nextStatus, lapseRisk: nextStatus === 'Lapse risk' });
       setNotice(`Updated ${policy.client}'s policy to ${nextStatus}. KPIs and leaderboard now reflect the durable record.`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'The policy status could not be updated.');
+    } finally {
+      setSavingId(null);
+    }
+  }
+  function beginCorrection(policy: CommandPolicy) {
+    setEditingId(policy.id); setCarrier(policy.carrier); setProduct(policy.product); setFaceAmount(String(policy.faceAmount)); setMonthlyPremium(policy.premium ? String(policy.premium) : ''); setEffectiveDate(policy.effectiveDate || ''); setWritingNumber(policy.writingNumber || ''); setNotice('');
+  }
+  async function saveCorrection() {
+    const policy = workspace.policies.find((item) => item.id === editingId);
+    if (!policy || demoEnabled || savingId) return;
+    const face = Number(faceAmount); const monthly = monthlyPremium.trim() ? Number(monthlyPremium) : null;
+    if (!carrier.trim() || !product.trim() || !Number.isFinite(face) || face < 0 || (monthly !== null && (!Number.isFinite(monthly) || monthly < 0))) { setNotice('Enter a carrier, product, and non-negative manual amounts before saving.'); return; }
+    setSavingId(policy.id); setNotice('');
+    try {
+      await mutate({ type: 'policy.update', policyId: policy.id, status: policy.status, lapseRisk: policy.status === 'Lapse risk', carrier: carrier.trim(), product: product.trim(), faceAmount: face, monthlyPremium: monthly, annualPremium: monthly === null ? null : monthly * 12, effectiveDate: effectiveDate || null, writingNumber: writingNumber || null });
+      setEditingId(null); setNotice(`Corrected ${policy.client}'s durable policy record. KPIs and leaderboard have refreshed from the saved values.`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'The policy correction could not be saved.');
+    } finally {
+      setSavingId(null);
     }
   }
   return <div className="space-y-5">
     <Head kicker="Back office · policy operations" title="Book of Business"><button type="button" disabled={!demoEnabled} onClick={addDraft} className="rounded-md bg-red-500 px-3 py-2 text-xs font-bold text-white hover:bg-red-400 disabled:cursor-not-allowed disabled:opacity-40">{demoEnabled ? '+ Add draft policy' : 'Use Log a Sale'}</button></Head>
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Metric label="Active AP" value={money(activeAP)} tone="green" /><Metric label="Pending AP" value={money(pendingAP)} tone="amber" /><Metric label="Active policies" value={String(workspace.policies.filter((policy) => policy.status === 'Active').length)} /><Metric label="Lapse risk" value={String(lapseRisk)} tone={lapseRisk ? 'red' : 'green'} /></div>
+    {liveData && editingId ? <Panel className="p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-semibold text-white">Correct policy record</p><p className="mt-1 text-xs text-slate-500">Manual ledger correction only. This never submits an application or changes a carrier record.</p></div><button type="button" disabled={Boolean(savingId)} onClick={() => setEditingId(null)} className="text-xs text-slate-400 hover:text-white">Cancel</button></div><fieldset disabled={Boolean(savingId)} className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><label className="text-xs text-slate-500">Carrier<input value={carrier} onChange={(event) => setCarrier(event.target.value)} className="mt-1 w-full rounded border border-white/[0.1] bg-black/20 p-2 text-sm text-white" /></label><label className="text-xs text-slate-500">Product<input value={product} onChange={(event) => setProduct(event.target.value)} className="mt-1 w-full rounded border border-white/[0.1] bg-black/20 p-2 text-sm text-white" /></label><label className="text-xs text-slate-500">Face amount<input value={faceAmount} onChange={(event) => setFaceAmount(event.target.value)} inputMode="decimal" className="mt-1 w-full rounded border border-white/[0.1] bg-black/20 p-2 text-sm text-white" /></label><label className="text-xs text-slate-500">Monthly premium <span className="text-slate-600">(manual)</span><input value={monthlyPremium} onChange={(event) => setMonthlyPremium(event.target.value)} inputMode="decimal" className="mt-1 w-full rounded border border-white/[0.1] bg-black/20 p-2 text-sm text-white" /></label><label className="text-xs text-slate-500">Effective date<input value={effectiveDate} onChange={(event) => setEffectiveDate(event.target.value)} type="date" className="mt-1 w-full rounded border border-white/[0.1] bg-black/20 p-2 text-sm text-white" /></label><label className="text-xs text-slate-500">Writing number<input value={writingNumber} onChange={(event) => setWritingNumber(event.target.value)} className="mt-1 w-full rounded border border-white/[0.1] bg-black/20 p-2 text-sm text-white" /></label><div className="flex items-end"><button type="button" onClick={() => { void saveCorrection(); }} className="w-full rounded bg-red-500 px-3 py-2 text-xs font-bold text-white disabled:opacity-40">{savingId ? 'Saving correction…' : 'Save correction'}</button></div></fieldset></Panel> : null}
     <Panel className="overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-white/[0.08] p-4"><input aria-label="Search policies" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search client, product, or carrier" className="min-w-[220px] flex-1 rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-sm text-white placeholder:text-slate-600" /><select value={status} onChange={(event) => setStatus(event.target.value as 'All' | CommandPolicy['status'])} className="rounded-md border border-white/[0.1] bg-[#151820] px-3 py-2 text-sm text-slate-200"><option>All</option>{policyStatuses.map((item) => <option key={item}>{item}</option>)}</select></div>
-      <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead className="bg-white/[0.025] text-[10px] font-black uppercase tracking-[0.14em] text-slate-500"><tr><th className="px-4 py-3">Client</th><th className="px-4 py-3">Carrier / Product</th><th className="px-4 py-3">Face</th><th className="px-4 py-3">Premium</th><th className="px-4 py-3">AP</th><th className="px-4 py-3">Effective</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Writing #</th></tr></thead><tbody>{policies.map((policy) => <tr key={policy.id} className="border-t border-white/[0.07] text-slate-300"><td className="px-4 py-3 font-semibold text-white">{policy.client}</td><td className="px-4 py-3"><p>{policy.carrier}</p><p className="mt-0.5 text-xs text-slate-500">{policy.product}</p></td><td className="px-4 py-3">{money(policy.faceAmount)}</td><td className="px-4 py-3">{monthlyMoney(policy.premium)}/mo</td><td className="px-4 py-3 font-semibold">{money(policy.annualPremium)}</td><td className="px-4 py-3 text-slate-400">{policy.effectiveDate}</td><td className="px-4 py-3">{liveData ? <select aria-label={`Policy status for ${policy.client}`} value={policy.status} onChange={(event) => { void updateStatus(policy, event.target.value as CommandPolicy['status']); }} className="rounded border border-white/[0.1] bg-black/20 px-2 py-1 text-xs text-slate-200"><option>Active</option><option>Pending</option><option>Lapse risk</option><option>Draft</option></select> : <Badge tone={policy.lapseRisk ? 'red' : policy.status === 'Active' ? 'green' : policy.status === 'Pending' ? 'amber' : 'slate'}>{policy.status}</Badge>}</td><td className="px-4 py-3 font-mono text-xs text-slate-500">{policy.writingNumber}</td></tr>)}</tbody></table></div>
+      <div className="overflow-x-auto"><table className="w-full min-w-[980px] text-left text-sm"><thead className="bg-white/[0.025] text-[10px] font-black uppercase tracking-[0.14em] text-slate-500"><tr><th className="px-4 py-3">Client</th><th className="px-4 py-3">Carrier / Product</th><th className="px-4 py-3">Face</th><th className="px-4 py-3">Premium</th><th className="px-4 py-3">AP</th><th className="px-4 py-3">Effective</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Writing #</th><th className="px-4 py-3" /></tr></thead><tbody>{policies.map((policy) => <tr key={policy.id} className="border-t border-white/[0.07] text-slate-300"><td className="px-4 py-3 font-semibold text-white">{policy.client}</td><td className="px-4 py-3"><p>{policy.carrier}</p><p className="mt-0.5 text-xs text-slate-500">{policy.product}</p></td><td className="px-4 py-3">{money(policy.faceAmount)}</td><td className="px-4 py-3">{monthlyMoney(policy.premium)}/mo</td><td className="px-4 py-3 font-semibold">{money(policy.annualPremium)}</td><td className="px-4 py-3 text-slate-400">{policy.effectiveDate}</td><td className="px-4 py-3">{liveData ? <select disabled={Boolean(savingId)} aria-label={`Policy status for ${policy.client}`} value={policy.status} onChange={(event) => { void updateStatus(policy, event.target.value as CommandPolicy['status']); }} className="rounded border border-white/[0.1] bg-black/20 px-2 py-1 text-xs text-slate-200"><option>Active</option><option>Pending</option><option>Lapse risk</option><option>Draft</option></select> : <Badge tone={policy.lapseRisk ? 'red' : policy.status === 'Active' ? 'green' : policy.status === 'Pending' ? 'amber' : 'slate'}>{policy.status}</Badge>}</td><td className="px-4 py-3 font-mono text-xs text-slate-500">{policy.writingNumber}</td><td className="px-4 py-3">{liveData ? <button type="button" disabled={Boolean(savingId)} onClick={() => beginCorrection(policy)} className="text-xs font-semibold text-red-200 hover:text-white disabled:opacity-40">Correct</button> : null}</td></tr>)}</tbody></table></div>
     </Panel>
     {notice ? <p role="status" className="text-xs text-amber-100">{notice}</p> : null}
     <p className="text-xs text-slate-500">{liveData ? 'Policies are durable records. Updating a status recalculates CRM metrics; it does not submit an application or infer a premium.' : 'All policy fields are fictional preview records. A draft stays in this browser only and never creates an application or policy.'}</p>

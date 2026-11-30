@@ -22,7 +22,7 @@ export type CommandMutation =
   | { type: 'lead.activity'; leadId: string; kind: 'note' | 'call' | 'task' | 'system'; title: string; detail: string }
   | { type: 'quote.save'; leadId: string; intake: Record<string, unknown>; notes: string; status?: 'draft' | 'intake_complete' | 'needs_review' | 'quoted' | 'submitted' | 'blocked' }
   | { type: 'policy.log'; leadId: string; carrier: string; product: string; faceAmount: number; monthlyPremium?: number | null; annualPremium?: number | null; effectiveDate?: string | null; status: 'Active' | 'Pending' | 'Lapse risk' | 'Draft'; writingNumber?: string; lapseRisk?: boolean }
-  | { type: 'policy.update'; policyId: string; status: 'Active' | 'Pending' | 'Lapse risk' | 'Draft'; lapseRisk?: boolean }
+  | { type: 'policy.update'; policyId: string; status: 'Active' | 'Pending' | 'Lapse risk' | 'Draft'; lapseRisk?: boolean; carrier?: string; product?: string; faceAmount?: number; monthlyPremium?: number | null; annualPremium?: number | null; effectiveDate?: string | null; writingNumber?: string | null }
   | { type: 'presence.set'; status: AgentAvailability }
   | { type: 'announcement.publish'; title: string; body: string; audienceRole?: 'owner' | 'admin' | 'agent' | null }
   | { type: 'announcement.update'; announcementId: string; title: string; body: string; audienceRole?: 'owner' | 'admin' | 'agent' | null }
@@ -479,8 +479,17 @@ async function logPolicy(identity: CommandIdentity, mutation: Extract<CommandMut
 async function updatePolicy(identity: CommandIdentity, mutation: Extract<CommandMutation, { type: 'policy.update' }>) {
   const policy = await commandPolicyScope(identity, mutation.policyId);
   const lapseRisk = mutation.status === 'Lapse risk' || Boolean(mutation.lapseRisk);
-  await must(admin().from('policy_records').update({ status: mutation.status === 'Lapse risk' ? 'lapse_risk' : mutation.status.toLowerCase(), lapse_risk: lapseRisk }).eq('id', mutation.policyId).eq('agency_id', identity.agencyId).eq('workspace_id', identity.workspaceId));
-  await must(admin().from('activity_events').insert({ workspace_id: identity.workspaceId, contact_id: String(policy.contact_id), kind: 'system', body: `Policy status updated to ${mutation.status}.`, created_by: identity.userId, created_by_label: identity.displayName }));
+  const values: Record<string, unknown> = { status: mutation.status === 'Lapse risk' ? 'lapse_risk' : mutation.status.toLowerCase(), lapse_risk: lapseRisk };
+  if (mutation.carrier !== undefined) values.carrier_name = mutation.carrier.trim();
+  if (mutation.product !== undefined) values.product_name = mutation.product.trim();
+  if (mutation.faceAmount !== undefined) values.face_amount_cents = Math.round(mutation.faceAmount * 100);
+  if (mutation.monthlyPremium !== undefined) values.monthly_premium_cents = mutation.monthlyPremium == null ? null : Math.round(mutation.monthlyPremium * 100);
+  if (mutation.annualPremium !== undefined) values.annualized_premium_cents = mutation.annualPremium == null ? null : Math.round(mutation.annualPremium * 100);
+  if (mutation.effectiveDate !== undefined) values.effective_date = mutation.effectiveDate;
+  if (mutation.writingNumber !== undefined) values.source_reference = mutation.writingNumber?.trim() || null;
+  await must(admin().from('policy_records').update(values).eq('id', mutation.policyId).eq('agency_id', identity.agencyId).eq('workspace_id', identity.workspaceId));
+  const correction = mutation.carrier !== undefined || mutation.product !== undefined || mutation.faceAmount !== undefined || mutation.monthlyPremium !== undefined || mutation.annualPremium !== undefined || mutation.effectiveDate !== undefined || mutation.writingNumber !== undefined;
+  await must(admin().from('activity_events').insert({ workspace_id: identity.workspaceId, contact_id: String(policy.contact_id), kind: 'system', body: correction ? `Policy record corrected; status is ${mutation.status}.` : `Policy status updated to ${mutation.status}.`, created_by: identity.userId, created_by_label: identity.displayName }));
 }
 
 async function setPresence(identity: CommandIdentity, status: AgentAvailability) {
