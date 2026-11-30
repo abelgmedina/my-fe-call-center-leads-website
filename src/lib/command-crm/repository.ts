@@ -19,6 +19,7 @@ import { CommandAuthError } from './auth';
 import { getCommandAdminClient } from './supabase';
 import { canReadAnnouncement, canReadResource } from './content-access';
 import { policyMetrics } from './metrics';
+import { manualQuotePreparation } from './quote-intake';
 
 type Row = Record<string, unknown>;
 
@@ -436,7 +437,7 @@ async function addActivity(identity: CommandIdentity, mutation: Extract<CommandM
 
 async function saveQuote(identity: CommandIdentity, mutation: Extract<CommandMutation, { type: 'quote.save' }>) {
   const assignment = await commandLeadScope(identity, mutation.leadId);
-  const intake = { ...mutation.intake, rateSource: 'manual-only', monthlyPremium: null };
+  const intake = manualQuotePreparation(mutation.intake);
   await must(admin().from('quote_workspaces').insert({
     agency_id: identity.agencyId,
     workspace_id: identity.workspaceId,
