@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 const allowed = new Set<CommandMutation['type']>([
-  'lead.update', 'lead.activity', 'quote.save', 'policy.log', 'policy.update', 'presence.set', 'announcement.publish', 'announcement.pin', 'resource.save', 'recruit.update',
+  'lead.update', 'lead.activity', 'quote.save', 'policy.log', 'policy.update', 'presence.set', 'announcement.publish', 'announcement.update', 'announcement.pin', 'announcement.archive', 'resource.save', 'recruit.update',
 ]);
 const stages = new Set(['New', 'Contacted', 'Quoted', 'Appointment', 'Application', 'Closed']);
 const policyStatuses = new Set(['Active', 'Pending', 'Lapse risk', 'Draft']);
@@ -115,9 +115,20 @@ function readMutation(value: unknown): CommandMutation | null {
     const audienceRole = candidate.audienceRole === undefined || candidate.audienceRole === null || candidate.audienceRole === '' ? null : ['owner', 'admin', 'agent'].includes(String(candidate.audienceRole)) ? candidate.audienceRole as 'owner' | 'admin' | 'agent' : null;
     return title && body ? { type: 'announcement.publish', title, body, audienceRole } : null;
   }
+  if (candidate.type === 'announcement.update') {
+    const announcementId = id(candidate.announcementId);
+    const title = text(candidate.title, 180, 1);
+    const body = text(candidate.body, 4_000, 1);
+    const audienceRole = candidate.audienceRole === undefined || candidate.audienceRole === null || candidate.audienceRole === '' ? null : ['owner', 'admin', 'agent'].includes(String(candidate.audienceRole)) ? candidate.audienceRole as 'owner' | 'admin' | 'agent' : null;
+    return announcementId && title && body ? { type: 'announcement.update', announcementId, title, body, audienceRole } : null;
+  }
   if (candidate.type === 'announcement.pin') {
     const announcementId = id(candidate.announcementId);
     return announcementId && typeof candidate.pinned === 'boolean' ? { type: 'announcement.pin', announcementId, pinned: candidate.pinned } : null;
+  }
+  if (candidate.type === 'announcement.archive') {
+    const announcementId = id(candidate.announcementId);
+    return announcementId ? { type: 'announcement.archive', announcementId } : null;
   }
   if (candidate.type === 'resource.save') {
     const resourceId = candidate.resourceId === undefined ? undefined : id(candidate.resourceId);

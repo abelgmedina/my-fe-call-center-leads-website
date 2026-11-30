@@ -38,7 +38,9 @@ export type CommandMutation =
   | { type: 'policy.update'; policyId: string; status: 'Active' | 'Pending' | 'Lapse risk' | 'Draft'; lapseRisk?: boolean }
   | { type: 'presence.set'; status: AgentAvailability }
   | { type: 'announcement.publish'; title: string; body: string; audienceRole?: 'owner' | 'admin' | 'agent' | null }
+  | { type: 'announcement.update'; announcementId: string; title: string; body: string; audienceRole?: 'owner' | 'admin' | 'agent' | null }
   | { type: 'announcement.pin'; announcementId: string; pinned: boolean }
+  | { type: 'announcement.archive'; announcementId: string }
   | { type: 'resource.save'; resourceId?: string; title: string; category: string; description: string; resourceUrl?: string | null; visibility: 'agency' | 'assigned' | 'owner'; publish: boolean }
   | { type: 'recruit.update'; candidateId: string; stage: string };
 
@@ -500,15 +502,23 @@ async function setPresence(identity: CommandIdentity, status: AgentAvailability)
   await must(admin().from('agent_presence').upsert({ agency_id: identity.agencyId, agent_profile_id: identity.profileId, status: mapped, updated_at: new Date().toISOString() }, { onConflict: 'agency_id,agent_profile_id' }));
 }
 
-async function mutateOwnerContent(identity: CommandIdentity, mutation: Extract<CommandMutation, { type: 'announcement.publish' | 'announcement.pin' | 'resource.save' | 'recruit.update' }>) {
+async function mutateOwnerContent(identity: CommandIdentity, mutation: Extract<CommandMutation, { type: 'announcement.publish' | 'announcement.update' | 'announcement.pin' | 'announcement.archive' | 'resource.save' | 'recruit.update' }>) {
   if (identity.role !== 'owner') throw new CommandAuthError('FORBIDDEN');
   const client = admin();
   if (mutation.type === 'announcement.publish') {
     await must(client.from('announcements').insert({ agency_id: identity.agencyId, title: mutation.title.trim(), body: mutation.body.trim(), audience_role: mutation.audienceRole || null, published_at: new Date().toISOString(), created_by: identity.userId }));
     return;
   }
+  if (mutation.type === 'announcement.update') {
+    await must(client.from('announcements').update({ title: mutation.title.trim(), body: mutation.body.trim(), audience_role: mutation.audienceRole || null }).eq('id', mutation.announcementId).eq('agency_id', identity.agencyId).is('archived_at', null));
+    return;
+  }
   if (mutation.type === 'announcement.pin') {
     await must(client.from('announcements').update({ pinned: mutation.pinned }).eq('id', mutation.announcementId).eq('agency_id', identity.agencyId));
+    return;
+  }
+  if (mutation.type === 'announcement.archive') {
+    await must(client.from('announcements').update({ archived_at: new Date().toISOString(), pinned: false }).eq('id', mutation.announcementId).eq('agency_id', identity.agencyId).is('archived_at', null));
     return;
   }
   if (mutation.type === 'resource.save') {
@@ -529,7 +539,9 @@ export async function applyCommandMutation(identity: CommandIdentity, mutation: 
     case 'policy.update': return updatePolicy(identity, mutation);
     case 'presence.set': return setPresence(identity, mutation.status);
     case 'announcement.publish':
+    case 'announcement.update':
     case 'announcement.pin':
+    case 'announcement.archive':
     case 'resource.save':
     case 'recruit.update': return mutateOwnerContent(identity, mutation);
   }

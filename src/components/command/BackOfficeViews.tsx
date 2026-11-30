@@ -116,23 +116,30 @@ export function LeaderboardView({ workspace, liveData }: CommandViewProps) {
 export function AnnouncementsView({ workspace, setWorkspace, demoEnabled, isOwner, displayName, mutate, liveData }: CommandViewProps) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const ordered = [...workspace.announcements].sort((left, right) => Number(right.pinned) - Number(left.pinned));
+  function clearForm() { setTitle(''); setBody(''); setEditingId(null); }
   async function publish() {
     if (!isOwner || !title.trim() || !body.trim()) return;
     if (!demoEnabled) {
       setNotice('');
       try {
-        await mutate({ type: 'announcement.publish', title: title.trim(), body: body.trim() });
-        setTitle(''); setBody('');
-        setNotice('Announcement published in the secure Preview workspace. No notification was sent.');
+        if (editingId) {
+          await mutate({ type: 'announcement.update', announcementId: editingId, title: title.trim(), body: body.trim() });
+          setNotice('Announcement updated in the secure Preview workspace. No notification was sent.');
+        } else {
+          await mutate({ type: 'announcement.publish', title: title.trim(), body: body.trim() });
+          setNotice('Announcement published in the secure Preview workspace. No notification was sent.');
+        }
+        clearForm();
       } catch (error) {
         setNotice(error instanceof Error ? error.message : 'The announcement could not be published.');
       }
       return;
     }
-    setWorkspace((current) => ({ ...current, announcements: [{ id: 'ann-demo-' + Date.now(), title: title.trim(), body: body.trim(), author: displayName, createdAt: 'Just now · preview', pinned: false }, ...current.announcements] }));
-    setTitle(''); setBody('');
+    setWorkspace((current) => ({ ...current, announcements: editingId ? current.announcements.map((item) => item.id === editingId ? { ...item, title: title.trim(), body: body.trim() } : item) : [{ id: 'ann-demo-' + Date.now(), title: title.trim(), body: body.trim(), author: displayName, createdAt: 'Just now · preview', pinned: false }, ...current.announcements] }));
+    clearForm();
   }
   async function togglePin(id: string) {
     if (!isOwner) return;
@@ -150,10 +157,24 @@ export function AnnouncementsView({ workspace, setWorkspace, demoEnabled, isOwne
     }
     setWorkspace((current) => ({ ...current, announcements: current.announcements.map((item) => item.id === id ? { ...item, pinned: !item.pinned } : item) }));
   }
+  function editAnnouncement(announcement: typeof workspace.announcements[number]) {
+    setEditingId(announcement.id); setTitle(announcement.title); setBody(announcement.body); setNotice('');
+  }
+  async function archiveAnnouncement(id: string) {
+    if (!isOwner || !window.confirm('Archive this announcement? It will be removed from the agency feed.')) return;
+    if (!demoEnabled) {
+      setNotice('');
+      try { await mutate({ type: 'announcement.archive', announcementId: id }); setNotice('Announcement archived from the agency feed.'); if (editingId === id) clearForm(); }
+      catch (error) { setNotice(error instanceof Error ? error.message : 'The announcement could not be archived.'); }
+      return;
+    }
+    setWorkspace((current) => ({ ...current, announcements: current.announcements.filter((item) => item.id !== id) }));
+    if (editingId === id) clearForm();
+  }
   return <div className="space-y-5">
     <Head kicker="Front office · team direction" title="Announcements"><Badge tone={isOwner ? 'red' : 'slate'}>{isOwner ? 'Owner controls enabled' : 'Read-only access'}</Badge></Head>
-    {isOwner ? <Panel className="p-4"><div className="grid gap-3 md:grid-cols-[0.35fr_0.65fr_auto]"><input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Announcement title" className="rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-sm text-white placeholder:text-slate-600" /><input value={body} onChange={(event) => setBody(event.target.value)} placeholder="Brief operating note" className="rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-sm text-white placeholder:text-slate-600" /><button type="button" onClick={() => { void publish(); }} className="rounded-md bg-red-500 px-4 py-2 text-xs font-bold text-white hover:bg-red-400">{demoEnabled ? 'Publish demo' : 'Publish'}</button></div><p className="mt-2 text-xs text-slate-500">{liveData ? 'Publishes a durable in-app announcement; it does not send a notification.' : 'Creates a browser-local preview post; it does not notify a team.'}</p>{notice ? <p role="status" className="mt-3 text-xs text-amber-100">{notice}</p> : null}</Panel> : null}
-    <div className="grid gap-3 xl:grid-cols-2">{ordered.map((announcement) => <Panel key={announcement.id} className={'p-4 ' + (announcement.pinned ? 'border-red-400/25' : '')}><div className="flex items-start justify-between gap-3"><div><div className="flex items-center gap-2">{announcement.pinned ? <Badge tone="red">Pinned</Badge> : null}<span className="text-xs text-slate-500">{announcement.createdAt}</span></div><h2 className="mt-3 font-semibold text-white">{announcement.title}</h2><p className="mt-2 text-sm leading-6 text-slate-400">{announcement.body}</p><p className="mt-4 text-xs text-slate-600">Posted by {announcement.author}</p></div>{isOwner ? <button type="button" onClick={() => togglePin(announcement.id)} className="rounded border border-white/[0.1] px-2 py-1 text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400 hover:border-red-400/40 hover:text-white">{announcement.pinned ? 'Unpin' : 'Pin'}</button> : null}</div></Panel>)}</div>
+    {isOwner ? <Panel className="p-4"><div className="mb-3 flex items-center justify-between gap-3"><p className="text-sm font-semibold text-white">{editingId ? 'Edit announcement' : 'Publish announcement'}</p>{editingId ? <button type="button" onClick={clearForm} className="text-xs text-slate-400 hover:text-white">Cancel edit</button> : null}</div><div className="grid gap-3 md:grid-cols-[0.35fr_0.65fr_auto]"><input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Announcement title" className="rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-sm text-white placeholder:text-slate-600" /><input value={body} onChange={(event) => setBody(event.target.value)} placeholder="Brief operating note" className="rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-sm text-white placeholder:text-slate-600" /><button type="button" onClick={() => { void publish(); }} className="rounded-md bg-red-500 px-4 py-2 text-xs font-bold text-white hover:bg-red-400">{editingId ? 'Save changes' : demoEnabled ? 'Publish demo' : 'Publish'}</button></div><p className="mt-2 text-xs text-slate-500">{liveData ? 'Creates or updates a durable in-app announcement; it does not send a notification.' : 'Creates or updates a browser-local preview post; it does not notify a team.'}</p>{notice ? <p role="status" className="mt-3 text-xs text-amber-100">{notice}</p> : null}</Panel> : null}
+    <div className="grid gap-3 xl:grid-cols-2">{ordered.map((announcement) => <Panel key={announcement.id} className={'p-4 ' + (announcement.pinned ? 'border-red-400/25' : '')}><div className="flex items-start justify-between gap-3"><div><div className="flex items-center gap-2">{announcement.pinned ? <Badge tone="red">Pinned</Badge> : null}<span className="text-xs text-slate-500">{announcement.createdAt}</span></div><h2 className="mt-3 font-semibold text-white">{announcement.title}</h2><p className="mt-2 text-sm leading-6 text-slate-400">{announcement.body}</p><p className="mt-4 text-xs text-slate-600">Posted by {announcement.author}</p></div>{isOwner ? <div className="flex shrink-0 flex-col gap-2"><button type="button" onClick={() => togglePin(announcement.id)} className="rounded border border-white/[0.1] px-2 py-1 text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400 hover:border-red-400/40 hover:text-white">{announcement.pinned ? 'Unpin' : 'Pin'}</button><button type="button" onClick={() => editAnnouncement(announcement)} className="rounded border border-white/[0.1] px-2 py-1 text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400 hover:border-red-400/40 hover:text-white">Edit</button><button type="button" onClick={() => { void archiveAnnouncement(announcement.id); }} className="rounded border border-red-400/25 px-2 py-1 text-[10px] font-bold uppercase tracking-[0.1em] text-red-200 hover:bg-red-500/10">Archive</button></div> : null}</div></Panel>)}</div>
   </div>;
 }
 
