@@ -1,11 +1,10 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import type { CommandViewProps } from './types';
-import type { VoiceAction } from '@/lib/command-crm/voice-contract';
-type Snapshot = {queues:{id:string;name:string}[];lanes:{id:string;lane:number;status:string;leadId:string|null;expiresAt:string|null}[];inbound:{id:string;status:string;disposition:string|null;leadId:string|null}[]};
+import { parseVoiceResult, type VoiceAction, type VoiceSnapshot, type VoiceTransition } from '@/lib/command-crm/voice-contract';
 const button='rounded border border-white/20 px-3 py-2 text-xs disabled:opacity-40';
 export function DurableVoiceView({workspace, inbound=false, maxLanes=3}:Pick<CommandViewProps,'workspace'> & {inbound?:boolean; maxLanes?:number}) {
- const [data,setData]=useState<Snapshot>({queues:[],lanes:[],inbound:[]});
+ const [data,setData]=useState<VoiceSnapshot>({liveDialing:false,queues:[],lanes:[],inbound:[]});
  const [queue,setQueue]=useState(''); const [lanes,setLanes]=useState(1);
  const [busy,setBusy]=useState(false); const [notice,setNotice]=useState('');
  const [disposition,setDisposition]=useState('reviewed');
@@ -13,13 +12,15 @@ export function DurableVoiceView({workspace, inbound=false, maxLanes=3}:Pick<Com
   const response=await fetch('/api/command/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(action)});
   const payload=await response.json();
   if (!response.ok || !payload.ok) throw new Error(payload.error || 'Voice unavailable.');
-  return payload.result;
+  const result=parseVoiceResult(action,payload.result);
+  if(!result) throw new Error('Voice transition returned an unsafe response.');
+  return result;
  },[]);
- const refresh=useCallback(async()=>{setData(await request({action:'snapshot'}));},[request]);
+ const refresh=useCallback(async()=>{const result=await request({action:'snapshot'});if(!('queues' in result))throw new Error('Voice snapshot unavailable.');setData(result);},[request]);
  useEffect(()=>{void refresh().catch(()=>setNotice('Preview voice database is not configured. No calls can be placed.'));},[refresh]);
  async function act(action:VoiceAction) {
   setBusy(true);setNotice('');
-  try {const result=await request(action);setNotice(result.reasons?.join(' · ') || (result.empty?'No eligible queue record to review.':'Durable preview change saved. No call placed.'));await refresh();}
+  try {const result:VoiceTransition|VoiceSnapshot=await request(action);setNotice(('reasons' in result&&result.reasons?.join(' · ')) || ('empty' in result&&result.empty?'No eligible queue record to review.':'Durable preview change saved. No call placed.'));await refresh();}
   catch(error){setNotice(error instanceof Error?error.message:'Unable to save.');} finally {setBusy(false);}
  }
  const name=(id:string|null)=>workspace.leads.find(l=>l.id===id)?.name || 'Unmatched / restricted caller';
