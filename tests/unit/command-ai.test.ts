@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { boundedJSON, parseAITopic, selectAISources, validateAIOutput, requestAIExcerpts } from '../../src/lib/command-crm/ai-core';
+import { parseCommandAIConfig } from '../../src/lib/command-crm/ai-config';
 const source = { id: 'approved-1', title: 'Manual quotes', text: 'Use approved carrier tools for a manual quote. Never infer eligibility.' };
 const published = { id: source.id, title: source.title, description: source.text, published_at: '2026-01-01', visibility: 'agency' };
+test('AI config requires an explicit dedicated Preview boundary and never reads generic keys', () => {
+  const dedicated = { VERCEL_ENV: 'preview', UPLINE_COMMAND_AI_ENABLED: 'true', UPLINE_COMMAND_AI_API_KEY: 'preview-only', UPLINE_COMMAND_AI_MODEL: 'approved-model', OPENAI_API_KEY: 'generic-must-not-matter' };
+  assert.deepEqual(parseCommandAIConfig(dedicated), { key: 'preview-only', model: 'approved-model' });
+  for (const env of [{ ...dedicated, VERCEL_ENV: 'production' }, { ...dedicated, UPLINE_COMMAND_AI_ENABLED: 'false' }, { ...dedicated, UPLINE_COMMAND_AI_API_KEY: undefined }, { VERCEL_ENV: 'preview', UPLINE_COMMAND_AI_ENABLED: 'true', UPLINE_COMMAND_AI_MODEL: 'approved-model', OPENAI_API_KEY: 'generic-only' }]) assert.equal(parseCommandAIConfig(env), null);
+});
 test('only fixed topics accepted; customer text and extra claims rejected', () => {
   assert.equal(parseAITopic({ topic: 'quoting' }), 'quoting');
   for (const body of [{ topic: 'customer Jane' }, { topic: 'quoting', prompt: 'Jane' }, { topic: '__proto__' }, null, []]) assert.equal(parseAITopic(body), null);

@@ -3,11 +3,11 @@ import { hasCommandSupabaseAdmin } from './config';
 import type { CommandIdentity } from './auth';
 import { createCommandServerClient, getCommandAdminClient } from './supabase';
 import { MISSING_KNOWLEDGE, requestAIExcerpts, selectAISources, type AITopic } from './ai-core';
+import { parseCommandAIConfig } from './ai-config';
+export { parseCommandAIConfig } from './ai-config';
 export function commandAIConfig() {
-  const key = process.env.UPLINE_COMMAND_AI_API_KEY?.trim();
-  const model = process.env.UPLINE_COMMAND_AI_MODEL?.trim();
-  if (!hasCommandSupabaseAdmin() || process.env.UPLINE_COMMAND_AI_ENABLED !== 'true' || !key || !model || !/^[a-zA-Z0-9._-]{1,80}$/.test(model)) return null;
-  return { key, model };
+  if (!hasCommandSupabaseAdmin()) return null;
+  return parseCommandAIConfig(process.env);
 }
 export class AIQuotaError extends Error {}
 export async function answerCommandAI(identity: CommandIdentity, topic: AITopic) {
