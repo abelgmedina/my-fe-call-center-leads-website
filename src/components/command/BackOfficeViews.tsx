@@ -60,12 +60,19 @@ export function BookOfBusinessView({ workspace, setWorkspace, demoEnabled, liveD
 }
 
 export function RecruitingView({ workspace, setWorkspace, demoEnabled, mutate, isOwner, liveData }: CommandViewProps) {
-  function advance(id: string) {
+  const [notice, setNotice] = useState('');
+  async function advance(id: string) {
     const recruit = workspace.recruits.find((item) => item.id === id);
     if (!recruit || !isOwner) return;
     if (!demoEnabled) {
       const next = recruit.stage === 'New' ? 'interview' : recruit.stage === 'Interview' ? 'contracting' : 'ready';
-      void mutate({ type: 'recruit.update', candidateId: id, stage: next });
+      setNotice('');
+      try {
+        await mutate({ type: 'recruit.update', candidateId: id, stage: next });
+        setNotice('Recruiting stage saved. This does not grant CRM access.');
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : 'The recruiting stage could not be saved.');
+      }
       return;
     }
     setWorkspace((current) => ({ ...current, recruits: current.recruits.map((recruit) => {
@@ -78,9 +85,9 @@ export function RecruitingView({ workspace, setWorkspace, demoEnabled, mutate, i
     <Head kicker="Front office · recruiting" title="Recruiting pipeline"><Badge tone={demoEnabled ? 'red' : 'green'}>{workspace.recruits.length} {demoEnabled ? 'demo ' : ''}recruits</Badge></Head>
     <div className="grid gap-4 xl:grid-cols-4">{recruitStages.map((stage) => {
       const recruits = workspace.recruits.filter((recruit) => recruit.stage === stage);
-      return <Panel key={stage} className="min-h-[320px] p-3"><div className="flex items-center justify-between border-b border-white/[0.08] px-1 pb-3"><p className="text-xs font-black uppercase tracking-[0.14em] text-slate-300">{stage}</p><Badge>{recruits.length}</Badge></div><div className="mt-3 space-y-3">{recruits.map((recruit) => <article key={recruit.id} className="rounded-md border border-white/[0.08] bg-black/20 p-3"><p className="font-semibold text-white">{recruit.name}</p><p className="mt-1 truncate text-xs text-slate-500">{recruit.email}</p><div className="mt-3 flex items-center justify-between gap-2 text-xs"><span className="text-slate-500">{recruit.owner}</span><span className="text-slate-600">{recruit.updatedAt}</span></div>{stage === 'Activated' ? <div className="mt-3"><Badge tone="green">Activated</Badge></div> : <button type="button" onClick={() => advance(recruit.id)} className="mt-3 w-full rounded-md border border-red-400/25 bg-red-500/10 px-2 py-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-red-100 hover:bg-red-500/20">Advance demo stage</button>}</article>)}{recruits.length === 0 ? <p className="p-4 text-center text-xs text-slate-600">No demo recruits in this stage.</p> : null}</div></Panel>;
+      return <Panel key={stage} className="min-h-[320px] p-3"><div className="flex items-center justify-between border-b border-white/[0.08] px-1 pb-3"><p className="text-xs font-black uppercase tracking-[0.14em] text-slate-300">{stage}</p><Badge>{recruits.length}</Badge></div><div className="mt-3 space-y-3">{recruits.map((recruit) => <article key={recruit.id} className="rounded-md border border-white/[0.08] bg-black/20 p-3"><p className="font-semibold text-white">{recruit.name}</p><p className="mt-1 truncate text-xs text-slate-500">{recruit.email}</p><div className="mt-3 flex items-center justify-between gap-2 text-xs"><span className="text-slate-500">{recruit.owner}</span><span className="text-slate-600">{recruit.updatedAt}</span></div>{stage === 'Activated' ? <div className="mt-3"><Badge tone="green">Activated</Badge></div> : <button type="button" onClick={() => { void advance(recruit.id); }} className="mt-3 w-full rounded-md border border-red-400/25 bg-red-500/10 px-2 py-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-red-100 hover:bg-red-500/20">{demoEnabled ? 'Advance demo stage' : 'Advance stage'}</button>}</article>)}{recruits.length === 0 ? <p className="p-4 text-center text-xs text-slate-600">No demo recruits in this stage.</p> : null}</div></Panel>;
     })}</div>
-    <Panel className="p-4"><p className="text-sm font-semibold text-white">Recruiting does not grant access.</p><p className="mt-1 text-sm leading-6 text-slate-500">{liveData ? 'A recruiting stage change is durable, but it cannot create a user, elevate a role, or grant lead access.' : 'Advancing a card changes only this browser-local fixture. It does not create users, alter account roles, or grant access.'}</p></Panel>
+    <Panel className="p-4"><p className="text-sm font-semibold text-white">Recruiting does not grant access.</p><p className="mt-1 text-sm leading-6 text-slate-500">{liveData ? 'A recruiting stage change is durable, but it cannot create a user, elevate a role, or grant lead access.' : 'Advancing a card changes only this browser-local fixture. It does not create users, alter account roles, or grant access.'}</p>{notice ? <p role="status" className="mt-3 text-xs text-amber-100">{notice}</p> : null}</Panel>
   </div>;
 }
 
@@ -97,29 +104,43 @@ export function LeaderboardView({ workspace, liveData }: CommandViewProps) {
 export function AnnouncementsView({ workspace, setWorkspace, demoEnabled, isOwner, displayName, mutate, liveData }: CommandViewProps) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  const [notice, setNotice] = useState('');
   const ordered = [...workspace.announcements].sort((left, right) => Number(right.pinned) - Number(left.pinned));
-  function publish() {
+  async function publish() {
     if (!isOwner || !title.trim() || !body.trim()) return;
     if (!demoEnabled) {
-      void mutate({ type: 'announcement.publish', title: title.trim(), body: body.trim() });
-      setTitle(''); setBody('');
+      setNotice('');
+      try {
+        await mutate({ type: 'announcement.publish', title: title.trim(), body: body.trim() });
+        setTitle(''); setBody('');
+        setNotice('Announcement published in the secure Preview workspace. No notification was sent.');
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : 'The announcement could not be published.');
+      }
       return;
     }
     setWorkspace((current) => ({ ...current, announcements: [{ id: 'ann-demo-' + Date.now(), title: title.trim(), body: body.trim(), author: displayName, createdAt: 'Just now · preview', pinned: false }, ...current.announcements] }));
     setTitle(''); setBody('');
   }
-  function togglePin(id: string) {
+  async function togglePin(id: string) {
     if (!isOwner) return;
     if (!demoEnabled) {
       const current = workspace.announcements.find((item) => item.id === id);
-      if (current) void mutate({ type: 'announcement.pin', announcementId: id, pinned: !current.pinned });
+      if (current) {
+        setNotice('');
+        try {
+          await mutate({ type: 'announcement.pin', announcementId: id, pinned: !current.pinned });
+        } catch (error) {
+          setNotice(error instanceof Error ? error.message : 'The announcement pin could not be updated.');
+        }
+      }
       return;
     }
     setWorkspace((current) => ({ ...current, announcements: current.announcements.map((item) => item.id === id ? { ...item, pinned: !item.pinned } : item) }));
   }
   return <div className="space-y-5">
     <Head kicker="Front office · team direction" title="Announcements"><Badge tone={isOwner ? 'red' : 'slate'}>{isOwner ? 'Owner controls enabled' : 'Read-only access'}</Badge></Head>
-    {isOwner ? <Panel className="p-4"><div className="grid gap-3 md:grid-cols-[0.35fr_0.65fr_auto]"><input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Announcement title" className="rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-sm text-white placeholder:text-slate-600" /><input value={body} onChange={(event) => setBody(event.target.value)} placeholder="Brief operating note" className="rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-sm text-white placeholder:text-slate-600" /><button type="button" onClick={publish} className="rounded-md bg-red-500 px-4 py-2 text-xs font-bold text-white hover:bg-red-400">{demoEnabled ? 'Publish demo' : 'Publish'}</button></div><p className="mt-2 text-xs text-slate-500">{liveData ? 'Publishes a durable in-app announcement; it does not send a notification.' : 'Creates a browser-local preview post; it does not notify a team.'}</p></Panel> : null}
+    {isOwner ? <Panel className="p-4"><div className="grid gap-3 md:grid-cols-[0.35fr_0.65fr_auto]"><input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Announcement title" className="rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-sm text-white placeholder:text-slate-600" /><input value={body} onChange={(event) => setBody(event.target.value)} placeholder="Brief operating note" className="rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-sm text-white placeholder:text-slate-600" /><button type="button" onClick={() => { void publish(); }} className="rounded-md bg-red-500 px-4 py-2 text-xs font-bold text-white hover:bg-red-400">{demoEnabled ? 'Publish demo' : 'Publish'}</button></div><p className="mt-2 text-xs text-slate-500">{liveData ? 'Publishes a durable in-app announcement; it does not send a notification.' : 'Creates a browser-local preview post; it does not notify a team.'}</p>{notice ? <p role="status" className="mt-3 text-xs text-amber-100">{notice}</p> : null}</Panel> : null}
     <div className="grid gap-3 xl:grid-cols-2">{ordered.map((announcement) => <Panel key={announcement.id} className={'p-4 ' + (announcement.pinned ? 'border-red-400/25' : '')}><div className="flex items-start justify-between gap-3"><div><div className="flex items-center gap-2">{announcement.pinned ? <Badge tone="red">Pinned</Badge> : null}<span className="text-xs text-slate-500">{announcement.createdAt}</span></div><h2 className="mt-3 font-semibold text-white">{announcement.title}</h2><p className="mt-2 text-sm leading-6 text-slate-400">{announcement.body}</p><p className="mt-4 text-xs text-slate-600">Posted by {announcement.author}</p></div>{isOwner ? <button type="button" onClick={() => togglePin(announcement.id)} className="rounded border border-white/[0.1] px-2 py-1 text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400 hover:border-red-400/40 hover:text-white">{announcement.pinned ? 'Unpin' : 'Pin'}</button> : null}</div></Panel>)}</div>
   </div>;
 }
@@ -129,19 +150,26 @@ export function ResourcesView({ workspace, demoEnabled, isOwner, mutate, liveDat
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('General');
   const [description, setDescription] = useState('');
+  const [notice, setNotice] = useState('');
   const categories = ['All', ...Array.from(new Set(workspace.resources.map((resource) => resource.category)))];
   const resources = workspace.resources.filter((resource) => filter === 'All' || resource.category === filter);
-  function saveResource() {
+  async function saveResource() {
     if (!isOwner || !title.trim()) return;
     if (!demoEnabled) {
-      void mutate({ type: 'resource.save', title: title.trim(), category: category.trim() || 'General', description: description.trim(), visibility: 'agency', publish: true });
-      setTitle(''); setDescription('');
+      setNotice('');
+      try {
+        await mutate({ type: 'resource.save', title: title.trim(), category: category.trim() || 'General', description: description.trim(), visibility: 'agency', publish: true });
+        setTitle(''); setDescription('');
+        setNotice('Resource published in the approved Preview library.');
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : 'The resource could not be published.');
+      }
     }
   }
   return <div className="space-y-5">
     <Head kicker="Front office · knowledge library" title="Resources"><Badge tone={liveData ? 'green' : 'amber'}>{liveData ? 'Approved library' : 'Illustrative only'}</Badge></Head>
     <Panel className="border-amber-400/20 bg-amber-500/[0.045] p-4"><p className="text-sm font-semibold text-amber-100">{liveData ? 'Only owner-published material belongs in this library.' : 'The real Everything Informational Trello export is not loaded on this preview.'}</p><p className="mt-1 text-sm leading-6 text-amber-100/70">{liveData ? 'Carrier rates, underwriting rules, and e-app instructions must come from approved source material. Nothing is inferred here.' : 'These cards are fictional interface fixtures, not carrier guidance, phone numbers, e-app links, underwriting rules, or a substitute for approved material.'}</p></Panel>
-    {isOwner ? <Panel className="p-4"><p className="text-sm font-semibold text-white">Publish a resource</p><div className="mt-3 grid gap-2 md:grid-cols-[1fr_180px_1.4fr_auto]"><input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Title" className="rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-xs text-white" /><input value={category} onChange={(event) => setCategory(event.target.value)} placeholder="Category" className="rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-xs text-white" /><input value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Approved source summary" className="rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-xs text-white" /><button type="button" disabled={demoEnabled || !title.trim()} onClick={saveResource} className="rounded-md bg-red-500 px-3 py-2 text-xs font-bold text-white disabled:opacity-40">Publish</button></div></Panel> : null}
+    {isOwner ? <Panel className="p-4"><p className="text-sm font-semibold text-white">Publish a resource</p><div className="mt-3 grid gap-2 md:grid-cols-[1fr_180px_1.4fr_auto]"><input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Title" className="rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-xs text-white" /><input value={category} onChange={(event) => setCategory(event.target.value)} placeholder="Category" className="rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-xs text-white" /><input value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Approved source summary" className="rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-xs text-white" /><button type="button" disabled={demoEnabled || !title.trim()} onClick={() => { void saveResource(); }} className="rounded-md bg-red-500 px-3 py-2 text-xs font-bold text-white disabled:opacity-40">Publish</button></div>{notice ? <p role="status" className="mt-3 text-xs text-amber-100">{notice}</p> : null}</Panel> : null}
     <div className="flex flex-wrap gap-2">{categories.map((category) => <button key={category} type="button" onClick={() => setFilter(category)} className={'rounded-full border px-3 py-1.5 text-xs font-semibold ' + (filter === category ? 'border-red-400/35 bg-red-500/15 text-red-100' : 'border-white/[0.09] text-slate-500 hover:text-white')}>{category}</button>)}</div>
     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{resources.map((resource) => <Panel key={resource.id} className="p-4"><div className="flex items-start justify-between gap-3"><Badge>{resource.category}</Badge><span className="text-[10px] text-slate-600">{resource.access}</span></div><h2 className="mt-4 font-semibold text-white">{resource.title}</h2><p className="mt-2 text-sm leading-6 text-slate-400">{resource.summary}</p><div className="mt-4 flex items-center justify-between gap-3 border-t border-white/[0.07] pt-3 text-xs text-slate-600"><span>Source: {liveData ? 'approved library' : 'demo knowledge card'} · {resource.asOf}</span>{resource.sourceUrl ? <a href={resource.sourceUrl} target="_blank" rel="noreferrer" className="font-semibold text-red-200 hover:text-white">Open source ↗</a> : null}</div></Panel>)}</div>
   </div>;
