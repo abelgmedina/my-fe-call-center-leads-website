@@ -35,6 +35,7 @@ export type CommandMutation =
   | { type: 'lead.activity'; leadId: string; kind: 'note' | 'call' | 'task' | 'system'; title: string; detail: string }
   | { type: 'quote.save'; leadId: string; intake: Record<string, unknown>; notes: string; status?: 'draft' | 'intake_complete' | 'needs_review' | 'quoted' | 'submitted' | 'blocked' }
   | { type: 'policy.log'; leadId: string; carrier: string; product: string; faceAmount: number; monthlyPremium?: number | null; annualPremium?: number | null; effectiveDate?: string | null; status: 'Active' | 'Pending' | 'Lapse risk' | 'Draft'; writingNumber?: string; lapseRisk?: boolean }
+  | { type: 'policy.update'; policyId: string; status: 'Active' | 'Pending' | 'Lapse risk' | 'Draft'; lapseRisk?: boolean }
   | { type: 'presence.set'; status: AgentAvailability }
   | { type: 'announcement.publish'; title: string; body: string; audienceRole?: 'owner' | 'admin' | 'agent' | null }
   | { type: 'announcement.pin'; announcementId: string; pinned: boolean }
@@ -132,6 +133,13 @@ async function commandLeadScope(identity: CommandIdentity, leadId: string) {
   if (!assignment) throw new CommandAuthError('FORBIDDEN');
   if (identity.role !== 'owner' && assignment.agent_profile_id !== identity.profileId) throw new CommandAuthError('FORBIDDEN');
   return assignment;
+}
+
+async function commandPolicyScope(identity: CommandIdentity, policyId: string) {
+  if (!identity.workspaceId) throw new CommandAuthError('SETUP_REQUIRED');
+  const policy = asRow(await must(admin().from('policy_records').select('*').eq('id', policyId).eq('agency_id', identity.agencyId).eq('workspace_id', identity.workspaceId).maybeSingle()));
+  if (!policy || (identity.role !== 'owner' && (!identity.profileId || String(policy.agent_profile_id || '') !== identity.profileId))) throw new CommandAuthError('FORBIDDEN');
+  return policy;
 }
 
 function minuteDate(value: string | null | undefined) {
@@ -479,6 +487,13 @@ async function logPolicy(identity: CommandIdentity, mutation: Extract<CommandMut
   await must(admin().from('activity_events').insert({ workspace_id: identity.workspaceId, contact_id: mutation.leadId, kind: 'system', body: `Policy logged: ${mutation.carrier.trim()} · ${mutation.product.trim()}.`, created_by: identity.userId, created_by_label: identity.displayName }));
 }
 
+async function updatePolicy(identity: CommandIdentity, mutation: Extract<CommandMutation, { type: 'policy.update' }>) {
+  const policy = await commandPolicyScope(identity, mutation.policyId);
+  const lapseRisk = mutation.status === 'Lapse risk' || Boolean(mutation.lapseRisk);
+  await must(admin().from('policy_records').update({ status: mutation.status === 'Lapse risk' ? 'lapse_risk' : mutation.status.toLowerCase(), lapse_risk: lapseRisk }).eq('id', mutation.policyId).eq('agency_id', identity.agencyId).eq('workspace_id', identity.workspaceId));
+  await must(admin().from('activity_events').insert({ workspace_id: identity.workspaceId, contact_id: String(policy.contact_id), kind: 'system', body: `Policy status updated to ${mutation.status}.`, created_by: identity.userId, created_by_label: identity.displayName }));
+}
+
 async function setPresence(identity: CommandIdentity, status: AgentAvailability) {
   if (!identity.profileId) throw new CommandAuthError('SETUP_REQUIRED');
   const mapped = status === 'AVAILABLE' ? 'available' : status === 'BREAK' ? 'wrap_up' : 'offline';
@@ -511,6 +526,7 @@ export async function applyCommandMutation(identity: CommandIdentity, mutation: 
     case 'lead.activity': return addActivity(identity, mutation);
     case 'quote.save': return saveQuote(identity, mutation);
     case 'policy.log': return logPolicy(identity, mutation);
+    case 'policy.update': return updatePolicy(identity, mutation);
     case 'presence.set': return setPresence(identity, mutation.status);
     case 'announcement.publish':
     case 'announcement.pin':

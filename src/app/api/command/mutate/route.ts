@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 const allowed = new Set<CommandMutation['type']>([
-  'lead.update', 'lead.activity', 'quote.save', 'policy.log', 'presence.set', 'announcement.publish', 'announcement.pin', 'resource.save', 'recruit.update',
+  'lead.update', 'lead.activity', 'quote.save', 'policy.log', 'policy.update', 'presence.set', 'announcement.publish', 'announcement.pin', 'resource.save', 'recruit.update',
 ]);
 const stages = new Set(['New', 'Contacted', 'Quoted', 'Appointment', 'Application', 'Closed']);
 const policyStatuses = new Set(['Active', 'Pending', 'Lapse risk', 'Draft']);
@@ -99,6 +99,12 @@ function readMutation(value: unknown): CommandMutation | null {
     if (!leadId || !carrier || !product || faceAmount === null || faceAmount === undefined || monthlyPremium === undefined || annualPremium === undefined || !status || (effectiveDate && !/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate))) return null;
     const writingNumber = candidate.writingNumber === undefined ? undefined : text(candidate.writingNumber, 160);
     return { type: 'policy.log', leadId, carrier, product, faceAmount, monthlyPremium, annualPremium, effectiveDate, status, ...(writingNumber !== undefined && writingNumber !== null ? { writingNumber } : {}), lapseRisk: candidate.lapseRisk === true };
+  }
+  if (candidate.type === 'policy.update') {
+    const policyId = id(candidate.policyId);
+    const status = typeof candidate.status === 'string' && policyStatuses.has(candidate.status) ? candidate.status as 'Active' | 'Pending' | 'Lapse risk' | 'Draft' : null;
+    if (!policyId || !status || (candidate.lapseRisk !== undefined && typeof candidate.lapseRisk !== 'boolean')) return null;
+    return { type: 'policy.update', policyId, status, ...(typeof candidate.lapseRisk === 'boolean' ? { lapseRisk: candidate.lapseRisk } : {}) };
   }
   if (candidate.type === 'presence.set') {
     return typeof candidate.status === 'string' && presenceStatuses.has(candidate.status) ? { type: 'presence.set', status: candidate.status as 'AVAILABLE' | 'BREAK' | 'OFF' } : null;
