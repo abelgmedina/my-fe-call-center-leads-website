@@ -4,6 +4,7 @@ import type { AgentAvailability, CommandAgent, CommandAnnouncement, CommandCall,
 import type { CommandIdentity } from './auth';
 import { CommandAuthError } from './auth';
 import { getCommandAdminClient } from './supabase';
+import { recruitPipelineStage } from './recruit-input';
 import { canReadAnnouncement, canReadResource } from './content-access';
 import { policyMetrics } from './metrics';
 import { manualQuotePreparation } from './quote-intake';
@@ -318,7 +319,7 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
     name: String(row.full_name || 'Unnamed candidate'),
     email: String(row.email || ''),
     phone: String(row.phone || ''),
-    stage: row.stage === 'interview' ? 'Interview' : row.stage === 'contracting' ? 'Contracting' : row.stage === 'ready' ? 'Activated' : 'New',
+    stage: recruitPipelineStage(row.stage),
     owner: fullName(profileById.get(String(row.owner_profile_id))),
     updatedAt: displayDate(row.updated_at || row.created_at),
   }));

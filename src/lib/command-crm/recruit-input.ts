@@ -1,4 +1,5 @@
 export type RecruitCreationInput = { name: string; email?: string; phone?: string; source: string };
+export type RecruitPipelineStage = 'New' | 'Interview' | 'Contracting' | 'Activated' | 'Rejected' | 'Archived';
 
 function text(value: unknown, max: number, min = 0) {
   if (typeof value !== 'string') return null;
@@ -15,4 +16,14 @@ export function recruitCreation(value: Record<string, unknown>): RecruitCreation
   if (!name || email === null || phone === null || !source || (!email && !phone)) return null;
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
   return { name, ...(email ? { email } : {}), ...(phone ? { phone } : {}), source };
+}
+
+/** Maps only the known database values; closed candidates never reappear as new. */
+export function recruitPipelineStage(value: unknown): RecruitPipelineStage {
+  if (value === 'interview') return 'Interview';
+  if (value === 'contracting') return 'Contracting';
+  if (value === 'ready') return 'Activated';
+  if (value === 'rejected') return 'Rejected';
+  if (value === 'archived') return 'Archived';
+  return 'New';
 }
