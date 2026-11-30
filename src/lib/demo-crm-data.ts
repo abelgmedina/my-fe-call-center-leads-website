@@ -90,6 +90,7 @@ export type DemoRecruit = {
   id: string;
   name: string;
   email: string;
+  phone: string;
   stage: 'New' | 'Interview' | 'Contracting' | 'Activated';
   owner: string;
   updatedAt: string;
@@ -201,10 +202,10 @@ const seed: DemoWorkspace = {
     { id: 'agent-004', name: 'Devon Lane', contractLevel: 'Trainee · Demo', availability: 'OFF', weekAP: 540, monthAP: 1640, policies: 2, calls: 31 },
   ],
   recruits: [
-    { id: 'rec-001', name: 'Blair Hart', email: 'blair.hart@example.test', stage: 'New', owner: 'Jordan Rowe', updatedAt: 'Today' },
-    { id: 'rec-002', name: 'Cameron Wells', email: 'cameron.wells@example.test', stage: 'Interview', owner: 'Avery Stone', updatedAt: 'Today' },
-    { id: 'rec-003', name: 'Robin Chen', email: 'robin.chen@example.test', stage: 'Contracting', owner: 'Maya Ellis', updatedAt: 'Yesterday' },
-    { id: 'rec-004', name: 'Sidney Lee', email: 'sidney.lee@example.test', stage: 'Activated', owner: 'Jordan Rowe', updatedAt: 'Nov 20' },
+    { id: 'rec-001', name: 'Blair Hart', email: 'blair.hart@example.test', phone: '(555) 010-0401', stage: 'New', owner: 'Jordan Rowe', updatedAt: 'Today' },
+    { id: 'rec-002', name: 'Cameron Wells', email: 'cameron.wells@example.test', phone: '(555) 010-0402', stage: 'Interview', owner: 'Avery Stone', updatedAt: 'Today' },
+    { id: 'rec-003', name: 'Robin Chen', email: 'robin.chen@example.test', phone: '(555) 010-0403', stage: 'Contracting', owner: 'Maya Ellis', updatedAt: 'Yesterday' },
+    { id: 'rec-004', name: 'Sidney Lee', email: 'sidney.lee@example.test', phone: '(555) 010-0404', stage: 'Activated', owner: 'Jordan Rowe', updatedAt: 'Nov 20' },
   ],
   announcements: [
     { id: 'ann-001', title: 'Preview operating rules', body: 'Every record on this preview is fictional. Messaging and calling are intentionally disabled.', author: 'Command Center', createdAt: 'Today · 8:00 AM', pinned: true },

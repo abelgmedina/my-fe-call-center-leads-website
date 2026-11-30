@@ -104,6 +104,22 @@ export function BookOfBusinessView({ workspace, setWorkspace, demoEnabled, liveD
 
 export function RecruitingView({ workspace, setWorkspace, demoEnabled, mutate, isOwner, liveData }: CommandViewProps) {
   const [notice, setNotice] = useState('');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [source, setSource] = useState('Manual');
+  const [saving, setSaving] = useState(false);
+  async function createRecruit() {
+    if (demoEnabled || !isOwner || saving) return;
+    setSaving(true); setNotice('');
+    try {
+      await mutate({ type: 'recruit.create', name: name.trim(), ...(email.trim() ? { email: email.trim() } : {}), ...(phone.trim() ? { phone: phone.trim() } : {}), source: source.trim() || 'Manual' });
+      setName(''); setEmail(''); setPhone(''); setSource('Manual');
+      setNotice('Recruit saved to the durable pipeline. No user account or CRM access was created.');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'The recruit could not be saved.');
+    } finally { setSaving(false); }
+  }
   async function advance(id: string) {
     const recruit = workspace.recruits.find((item) => item.id === id);
     if (!recruit || !isOwner) return;
@@ -126,9 +142,10 @@ export function RecruitingView({ workspace, setWorkspace, demoEnabled, mutate, i
   }
   return <div className="space-y-5">
     <Head kicker="Front office · recruiting" title="Recruiting pipeline"><Badge tone={demoEnabled ? 'red' : 'green'}>{workspace.recruits.length} {demoEnabled ? 'demo ' : ''}recruits</Badge></Head>
+    {!demoEnabled && isOwner ? <Panel className="p-4"><p className="text-sm font-semibold text-white">Add recruiting candidate</p><p className="mt-1 text-xs text-slate-500">A name and either an email or phone are required. This only creates a recruiting record; it never creates a login or grants access.</p><div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-4"><input value={name} onChange={(event) => setName(event.target.value)} placeholder="Full name" className="rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-xs text-white" /><input value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Email (optional)" type="email" className="rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-xs text-white" /><input value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="Phone (optional)" type="tel" className="rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-xs text-white" /><input value={source} onChange={(event) => setSource(event.target.value)} placeholder="Source" className="rounded-md border border-white/[0.1] bg-black/20 px-3 py-2 text-xs text-white" /></div><button type="button" disabled={saving || !name.trim() || (!email.trim() && !phone.trim())} onClick={() => { void createRecruit(); }} className="mt-3 rounded-md bg-red-500 px-3 py-2 text-xs font-bold text-white hover:bg-red-400 disabled:cursor-not-allowed disabled:opacity-40">{saving ? 'Saving…' : 'Add candidate'}</button></Panel> : null}
     <div className="grid gap-4 xl:grid-cols-4">{recruitStages.map((stage) => {
       const recruits = workspace.recruits.filter((recruit) => recruit.stage === stage);
-      return <Panel key={stage} className="min-h-[320px] p-3"><div className="flex items-center justify-between border-b border-white/[0.08] px-1 pb-3"><p className="text-xs font-black uppercase tracking-[0.14em] text-slate-300">{stage}</p><Badge>{recruits.length}</Badge></div><div className="mt-3 space-y-3">{recruits.map((recruit) => <article key={recruit.id} className="rounded-md border border-white/[0.08] bg-black/20 p-3"><p className="font-semibold text-white">{recruit.name}</p><p className="mt-1 truncate text-xs text-slate-500">{recruit.email}</p><div className="mt-3 flex items-center justify-between gap-2 text-xs"><span className="text-slate-500">{recruit.owner}</span><span className="text-slate-600">{recruit.updatedAt}</span></div>{stage === 'Activated' ? <div className="mt-3"><Badge tone="green">Activated</Badge></div> : <button type="button" onClick={() => { void advance(recruit.id); }} className="mt-3 w-full rounded-md border border-red-400/25 bg-red-500/10 px-2 py-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-red-100 hover:bg-red-500/20">{demoEnabled ? 'Advance demo stage' : 'Advance stage'}</button>}</article>)}{recruits.length === 0 ? <p className="p-4 text-center text-xs text-slate-600">No demo recruits in this stage.</p> : null}</div></Panel>;
+      return <Panel key={stage} className="min-h-[320px] p-3"><div className="flex items-center justify-between border-b border-white/[0.08] px-1 pb-3"><p className="text-xs font-black uppercase tracking-[0.14em] text-slate-300">{stage}</p><Badge>{recruits.length}</Badge></div><div className="mt-3 space-y-3">{recruits.map((recruit) => <article key={recruit.id} className="rounded-md border border-white/[0.08] bg-black/20 p-3"><p className="font-semibold text-white">{recruit.name}</p><p className="mt-1 truncate text-xs text-slate-500">{recruit.email || recruit.phone || 'No contact method'}</p><div className="mt-3 flex items-center justify-between gap-2 text-xs"><span className="text-slate-500">{recruit.owner}</span><span className="text-slate-600">{recruit.updatedAt}</span></div>{stage === 'Activated' ? <div className="mt-3"><Badge tone="green">Activated</Badge></div> : <button type="button" onClick={() => { void advance(recruit.id); }} className="mt-3 w-full rounded-md border border-red-400/25 bg-red-500/10 px-2 py-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-red-100 hover:bg-red-500/20">{demoEnabled ? 'Advance demo stage' : 'Advance stage'}</button>}</article>)}{recruits.length === 0 ? <p className="p-4 text-center text-xs text-slate-600">{demoEnabled ? 'No demo recruits in this stage.' : 'No durable recruits in this stage.'}</p> : null}</div></Panel>;
     })}</div>
     <Panel className="p-4"><p className="text-sm font-semibold text-white">Recruiting does not grant access.</p><p className="mt-1 text-sm leading-6 text-slate-500">{liveData ? 'A recruiting stage change is durable, but it cannot create a user, elevate a role, or grant lead access.' : 'Advancing a card changes only this browser-local fixture. It does not create users, alter account roles, or grant access.'}</p>{notice ? <p role="status" className="mt-3 text-xs text-amber-100">{notice}</p> : null}</Panel>
   </div>;

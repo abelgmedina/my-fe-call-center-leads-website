@@ -29,6 +29,7 @@ export type CommandMutation =
   | { type: 'announcement.pin'; announcementId: string; pinned: boolean }
   | { type: 'announcement.archive'; announcementId: string }
   | { type: 'resource.save'; resourceId?: string; title: string; category: string; description: string; resourceUrl?: string | null; visibility: 'agency' | 'assigned' | 'owner'; publish: boolean }
+  | { type: 'recruit.create'; name: string; email?: string; phone?: string; source: string }
   | { type: 'recruit.update'; candidateId: string; stage: string };
 
 const STAGES: LeadStage[] = ['New', 'Contacted', 'Quoted', 'Appointment', 'Application', 'Closed'];
@@ -316,6 +317,7 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
     id: String(row.id),
     name: String(row.full_name || 'Unnamed candidate'),
     email: String(row.email || ''),
+    phone: String(row.phone || ''),
     stage: row.stage === 'interview' ? 'Interview' : row.stage === 'contracting' ? 'Contracting' : row.stage === 'ready' ? 'Activated' : 'New',
     owner: fullName(profileById.get(String(row.owner_profile_id))),
     updatedAt: displayDate(row.updated_at || row.created_at),
@@ -499,7 +501,7 @@ async function setPresence(identity: CommandIdentity, status: AgentAvailability)
   await must(admin().from('agent_presence').upsert({ agency_id: identity.agencyId, agent_profile_id: identity.profileId, status: mapped, updated_at: new Date().toISOString() }, { onConflict: 'agency_id,agent_profile_id' }));
 }
 
-async function mutateOwnerContent(identity: CommandIdentity, mutation: Extract<CommandMutation, { type: 'announcement.publish' | 'announcement.update' | 'announcement.pin' | 'announcement.archive' | 'resource.save' | 'recruit.update' }>) {
+async function mutateOwnerContent(identity: CommandIdentity, mutation: Extract<CommandMutation, { type: 'announcement.publish' | 'announcement.update' | 'announcement.pin' | 'announcement.archive' | 'resource.save' | 'recruit.create' | 'recruit.update' }>) {
   if (identity.role !== 'owner') throw new CommandAuthError('FORBIDDEN');
   const client = admin();
   if (mutation.type === 'announcement.publish') {
@@ -524,6 +526,19 @@ async function mutateOwnerContent(identity: CommandIdentity, mutation: Extract<C
     else await must(client.from('resource_library').insert(values));
     return;
   }
+  if (mutation.type === 'recruit.create') {
+    await must(client.from('recruiting_candidates').insert({
+      agency_id: identity.agencyId,
+      full_name: mutation.name.trim(),
+      email: mutation.email?.trim() || null,
+      phone: mutation.phone?.trim() || null,
+      source: mutation.source.trim(),
+      stage: 'new',
+      owner_profile_id: identity.profileId || null,
+      created_by: identity.userId,
+    }));
+    return;
+  }
   await must(client.from('recruiting_candidates').update({ stage: mutation.stage }).eq('id', mutation.candidateId).eq('agency_id', identity.agencyId));
 }
 
@@ -540,6 +555,7 @@ export async function applyCommandMutation(identity: CommandIdentity, mutation: 
     case 'announcement.pin':
     case 'announcement.archive':
     case 'resource.save':
+    case 'recruit.create':
     case 'recruit.update': return mutateOwnerContent(identity, mutation);
   }
 }

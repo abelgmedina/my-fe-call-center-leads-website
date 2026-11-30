@@ -2,12 +2,13 @@ import { NextResponse } from 'next/server';
 import { CommandAuthError, requireCommandIdentity } from '@/lib/command-crm/auth';
 import { applyCommandMutation, loadCommandSnapshot, type CommandMutation } from '@/lib/command-crm/repository';
 import { policyCorrection } from '@/lib/command-crm/policy-correction';
+import { recruitCreation } from '@/lib/command-crm/recruit-input';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 const allowed = new Set<CommandMutation['type']>([
-  'lead.update', 'lead.activity', 'quote.save', 'policy.log', 'policy.update', 'presence.set', 'announcement.publish', 'announcement.update', 'announcement.pin', 'announcement.archive', 'resource.save', 'recruit.update',
+  'lead.update', 'lead.activity', 'quote.save', 'policy.log', 'policy.update', 'presence.set', 'announcement.publish', 'announcement.update', 'announcement.pin', 'announcement.archive', 'resource.save', 'recruit.create', 'recruit.update',
 ]);
 const stages = new Set(['New', 'Contacted', 'Quoted', 'Appointment', 'Application', 'Closed']);
 const policyStatuses = new Set(['Active', 'Pending', 'Lapse risk', 'Draft']);
@@ -138,6 +139,10 @@ export function readMutation(value: unknown): CommandMutation | null {
     const visibility = typeof candidate.visibility === 'string' && resourceVisibility.has(candidate.visibility) ? candidate.visibility as 'agency' | 'assigned' | 'owner' : null;
     if ((candidate.resourceId !== undefined && !resourceId) || !title || !category || resourceUrl === undefined || !visibility || typeof candidate.publish !== 'boolean') return null;
     return { type: 'resource.save', ...(resourceId ? { resourceId } : {}), title, category, description, ...(resourceUrl ? { resourceUrl } : {}), visibility, publish: candidate.publish };
+  }
+  if (candidate.type === 'recruit.create') {
+    const input = recruitCreation(candidate);
+    return input ? { type: 'recruit.create', ...input } : null;
   }
   const candidateId = id(candidate.candidateId);
   const stage = typeof candidate.stage === 'string' && candidateStages.has(candidate.stage) ? candidate.stage : null;
