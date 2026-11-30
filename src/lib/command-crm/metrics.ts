@@ -1,4 +1,26 @@
-import type { CommandPolicy } from './types';
+import type { CommandLead, CommandPolicy } from './types';
+
+function localDay(value: Date) {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, '0');
+  const day = String(value.getDate()).padStart(2, '0');
+  return year + '-' + month + '-' + day;
+}
+
+/**
+ * Durable callbacks carry their actual task timestamp. Preview fixtures predate
+ * that field, so their explicit "Today" label remains a display-only fallback.
+ */
+export function callbacksDueToday(leads: Pick<CommandLead, 'callbackAt' | 'callbackDueAt'>[], now = new Date()) {
+  const today = localDay(now);
+  return leads.filter((lead) => {
+    if (lead.callbackDueAt) {
+      const due = new Date(lead.callbackDueAt);
+      return !Number.isNaN(due.valueOf()) && localDay(due) === today;
+    }
+    return /^Today(?:\b|\s|·)/.test(lead.callbackAt);
+  }).length;
+}
 /** Written production is logged non-draft business, not a future effective date.
  * Period boundaries are UTC until the agency supplies a reporting timezone. */
 export function policyMetrics(policies: CommandPolicy[], now = new Date()) {

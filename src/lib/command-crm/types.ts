@@ -1,7 +1,7 @@
 export type LeadStage = 'New' | 'Contacted' | 'Quoted' | 'Appointment' | 'Application' | 'Closed';
 export type AgentAvailability = 'AVAILABLE' | 'BREAK' | 'OFF';
 
-export type CommandLead = { id: string; name: string; phone: string; email: string; state: string; age: number; source: string; stage: LeadStage; assignedTo: string; assignedProfileId?: string; score: number; consent: 'Documented' | 'Needs review'; callbackAt: string; lastActivity: string; tags: string[] };
+export type CommandLead = { id: string; name: string; phone: string; email: string; state: string; age: number; source: string; stage: LeadStage; assignedTo: string; assignedProfileId?: string; score: number; consent: 'Documented' | 'Needs review'; callbackAt: string; callbackDueAt?: string; lastActivity: string; tags: string[] };
 export type CommandTimelineItem = { id: string; leadId: string; kind: 'call' | 'text' | 'note' | 'quote' | 'disposition'; title: string; detail: string; at: string };
 export type CommandPolicy = { id: string; leadId: string; client: string; carrier: string; product: string; faceAmount: number; premium: number; annualPremium: number; effectiveDate: string; status: 'Active' | 'Pending' | 'Lapse risk' | 'Draft'; draftDate: string; writingNumber: string; lapseRisk: boolean };
 export type CommandQuote = { id: string; leadId: string; leadName: string; carrier: string; product: 'Final Expense' | 'Term'; tier: string; faceAmount: number; monthlyPremium: number; createdAt: string };

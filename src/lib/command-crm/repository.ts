@@ -241,6 +241,7 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
       score: Number(leadProfileValue(profile, 'lead_score') || 0),
       consent: permission?.status === 'granted' ? 'Documented' : 'Needs review',
       callbackAt: displayDate(task?.due_at || contact.next_follow_up),
+      ...(iso(task?.due_at || contact.next_follow_up) ? { callbackDueAt: iso(task?.due_at || contact.next_follow_up) || undefined } : {}),
       lastActivity: displayDate(opportunity?.updated_at || contact.updated_at || contact.created_at),
       tags: Array.isArray(contact.tags) ? contact.tags.map(String) : [],
     };

@@ -9,7 +9,7 @@ import { createDemoWorkspace } from '@/lib/command-crm/preview-fixtures';
 import { createEmptyCommandWorkspace, type AgentAvailability, type CommandCall, type CommandLead } from '@/lib/command-crm/types';
 import type { CommandView } from '@/lib/command-routes';
 import type { CommandMutation } from '@/lib/command-crm/repository';
-import { policyMetrics } from '@/lib/command-crm/metrics';
+import { callbacksDueToday, policyMetrics } from '@/lib/command-crm/metrics';
 import { LeadsView, LogSaleView, SmartQuoterView } from './LeadQuoterViews';
 import {
   AgencyControlView,
@@ -146,7 +146,7 @@ function HomeView({ workspace, setWorkspace, demoEnabled, displayName, mutate, l
   const openRecruits = workspace.recruits.filter((recruit) => recruit.stage !== 'Activated').length;
   const lapseRisk = metrics.lapseRisk;
   const inbound = workspace.calls.filter((call) => call.direction === 'Inbound' && call.disposition === 'Queued').length;
-  const callbacks = workspace.leads.filter((lead) => /Today/.test(lead.callbackAt)).length;
+  const callbacks = callbacksDueToday(workspace.leads);
   const available = workspace.agents.filter((agent) => agent.availability === 'AVAILABLE').length;
   const pinned = workspace.announcements.filter((announcement) => announcement.pinned).slice(0, 2);
   const recentPolicies = [...workspace.policies].sort((a, b) => b.draftDate.localeCompare(a.draftDate)).slice(0, 4);
