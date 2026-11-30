@@ -265,7 +265,7 @@ function PowerDialerPreviewView({ workspace, setWorkspace }: CommandViewProps) {
 }
 
 function InboundCallsView(props: CommandViewProps) {
-  if (!props.demoEnabled) return <DurableVoiceView workspace={props.workspace} inbound />;
+  if (!props.demoEnabled) return <DurableVoiceView workspace={props.workspace} inbound availability={props.workspace.availability} setPresence={(status) => props.mutate({ type: 'presence.set', status })} />;
   return <InboundCallsPreviewView {...props} />;
 }
 
