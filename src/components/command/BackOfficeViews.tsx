@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import type { CommandPolicy, CommandRecruit } from '@/lib/command-crm/types';
+import { queuedCalls } from '@/lib/command-crm/metrics';
 import type { CommandViewProps } from './types';
 import { CommandAI } from './CommandAI';
 
@@ -330,7 +331,7 @@ export function LeadCatalogView({ demoEnabled }: CommandViewProps) {
 
 export function CallQueueView({ workspace, setWorkspace, demoEnabled }: CommandViewProps) {
   const [claimed, setClaimed] = useState<string | null>(null);
-  const queued = workspace.calls.filter((call) => call.disposition === 'Queued' || call.disposition === 'Callback');
+  const queued = queuedCalls(workspace.calls);
   function claim(id: string) {
     if (!demoEnabled) return;
     const selected = workspace.calls.find((call) => call.id === id);
@@ -338,7 +339,11 @@ export function CallQueueView({ workspace, setWorkspace, demoEnabled }: CommandV
     setWorkspace((current) => ({ ...current, calls: current.calls.map((call) => call.id === id ? { ...call, disposition: 'In preview review' } : call), timeline: [{ id: 'evt-claim-' + Date.now(), leadId: selected.leadId, kind: 'disposition', title: 'Queue item claimed', detail: 'Claimed in preview only. No phone call was placed.', at: 'Just now' }, ...current.timeline] }));
     setClaimed(id);
   }
-  if (!demoEnabled) return <Empty title="Call Queue is available in the Preview demo." />;
+  if (!demoEnabled) return <div className="space-y-5">
+    <Head kicker="Back office · calling operations" title="Call Queue"><Badge tone="amber">Durable review only</Badge></Head>
+    <Panel className="overflow-hidden"><div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-sm"><thead className="bg-white/[0.025] text-[10px] font-black uppercase tracking-[0.14em] text-slate-500"><tr><th className="px-4 py-3">Lead</th><th className="px-4 py-3">Direction</th><th className="px-4 py-3">Queue status</th><th className="px-4 py-3">When</th><th className="px-4 py-3">Note</th></tr></thead><tbody>{queued.map((call) => <tr key={call.id} className="border-t border-white/[0.07]"><td className="px-4 py-3 font-semibold text-white">{call.leadName}</td><td className="px-4 py-3 text-slate-400">{call.direction}</td><td className="px-4 py-3"><Badge tone="amber">{call.disposition}</Badge></td><td className="px-4 py-3 text-slate-500">{call.at}</td><td className="max-w-xs px-4 py-3 text-xs text-slate-500">{call.note}</td></tr>)}{queued.length === 0 ? <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">No durable queue records are awaiting review.</td></tr> : null}</tbody></table></div></Panel>
+    <p className="text-xs leading-5 text-amber-100/80">Review records here only. A reservation and compliance recheck must happen in the durable dialer before any future provider test; live dialing remains off.</p>
+  </div>;
   return <div className="space-y-5">
     <Head kicker="Back office · calling operations" title="Call Queue"><Badge tone="amber">Provider not connected</Badge></Head>
     <Panel className="overflow-hidden"><div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-white/[0.025] text-[10px] font-black uppercase tracking-[0.14em] text-slate-500"><tr><th className="px-4 py-3">Lead</th><th className="px-4 py-3">Direction</th><th className="px-4 py-3">Disposition</th><th className="px-4 py-3">When</th><th className="px-4 py-3">Note</th><th className="px-4 py-3">Action</th></tr></thead><tbody>{queued.map((call) => <tr key={call.id} className="border-t border-white/[0.07]"><td className="px-4 py-3 font-semibold text-white">{call.leadName}</td><td className="px-4 py-3 text-slate-400">{call.direction}</td><td className="px-4 py-3"><Badge tone={call.disposition === 'Queued' ? 'red' : 'amber'}>{call.disposition}</Badge></td><td className="px-4 py-3 text-slate-500">{call.at}</td><td className="max-w-xs px-4 py-3 text-xs text-slate-500">{call.note}</td><td className="px-4 py-3"><button type="button" onClick={() => claim(call.id)} className="rounded-md border border-red-400/25 bg-red-500/10 px-2.5 py-1.5 text-xs font-bold text-red-100 hover:bg-red-500/20">{claimed === call.id ? 'Claimed' : 'Claim demo'}</button></td></tr>)}{queued.length === 0 ? <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">No demo queue items remaining.</td></tr> : null}</tbody></table></div></Panel>

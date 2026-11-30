@@ -1,4 +1,4 @@
-import type { CommandLead, CommandPolicy } from './types';
+import type { CommandCall, CommandLead, CommandPolicy } from './types';
 
 function localDay(value: Date) {
   const year = value.getFullYear();
@@ -20,6 +20,12 @@ export function callbacksDueToday(leads: Pick<CommandLead, 'callbackAt' | 'callb
     }
     return /^Today(?:\b|\s|·)/.test(lead.callbackAt);
   }).length;
+}
+
+/** Queue status is durable provider/CRM data and arrives lower-case; demo data
+ * uses title case. Normalize at the read boundary so both surfaces agree. */
+export function queuedCalls<T extends Pick<CommandCall, 'direction' | 'disposition'>>(calls: T[], direction?: CommandCall['direction']): T[] {
+  return calls.filter((call) => (!direction || call.direction === direction) && ['queued', 'callback'].includes(call.disposition.trim().toLowerCase()));
 }
 /** Written production is logged non-draft business, not a future effective date.
  * Period boundaries are UTC until the agency supplies a reporting timezone. */

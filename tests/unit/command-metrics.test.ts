@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { callbacksDueToday, policyMetrics } from '../../src/lib/command-crm/metrics';
+import { callbacksDueToday, policyMetrics, queuedCalls } from '../../src/lib/command-crm/metrics';
 import type { DemoPolicy } from '../../src/lib/demo-crm-data';
 const policy = (patch: Partial<DemoPolicy>): DemoPolicy => ({id:'p',leadId:'lead',client:'Test',carrier:'Manual',product:'FE',faceAmount:10000,premium:10,annualPremium:120,effectiveDate:'2027-01-01',status:'Active',draftDate:'2026-11-28',writingNumber:'',lapseRisk:false,...patch});
 test('Home and leaderboard exclude drafts, future written dates and pending active counts', () => {
@@ -19,4 +19,17 @@ test('callback KPI reads durable task timestamps instead of a formatted display 
     { callbackAt: 'Today · stale label', callbackDueAt: '2026-11-30T09:00:00-08:00' },
     { callbackAt: 'Nov 28, 9:00 AM', callbackDueAt: 'not-a-date' },
   ], now), 2);
+});
+test('queue KPIs normalize durable status casing without counting terminal calls', () => {
+  assert.deepEqual(queuedCalls([
+    { direction: 'Inbound', disposition: 'queued' },
+    { direction: 'Inbound', disposition: 'Queued' },
+    { direction: 'Outbound', disposition: 'Callback' },
+    { direction: 'Inbound', disposition: 'completed' },
+  ]), [
+    { direction: 'Inbound', disposition: 'queued' },
+    { direction: 'Inbound', disposition: 'Queued' },
+    { direction: 'Outbound', disposition: 'Callback' },
+  ]);
+  assert.equal(queuedCalls([{ direction: 'Inbound', disposition: 'queued' }, { direction: 'Outbound', disposition: 'queued' }], 'Inbound').length, 1);
 });
