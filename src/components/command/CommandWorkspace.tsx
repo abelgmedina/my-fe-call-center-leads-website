@@ -139,6 +139,8 @@ function useCommandWorkspace(demoEnabled: boolean) {
 }
 
 function HomeView({ workspace, setWorkspace, demoEnabled, displayName, mutate, liveData }: CommandViewProps) {
+  const [presenceSaving, setPresenceSaving] = useState(false);
+  const [presenceNotice, setPresenceNotice] = useState('');
   const metrics = policyMetrics(workspace.policies);
   const { activeAP, activeClients, monthAP: thisMonthAP } = metrics;
   const openRecruits = workspace.recruits.filter((recruit) => recruit.stage !== 'Activated').length;
@@ -157,6 +159,24 @@ function HomeView({ workspace, setWorkspace, demoEnabled, displayName, mutate, l
   const availability = workspace.availability;
   const availabilityTone = availability === 'AVAILABLE' ? 'green' : availability === 'BREAK' ? 'amber' : 'slate';
 
+  async function updatePresence(status: AgentAvailability) {
+    if (demoEnabled) {
+      setWorkspace((current) => ({ ...current, availability: status }));
+      return;
+    }
+    if (presenceSaving || status === availability) return;
+    setPresenceSaving(true);
+    setPresenceNotice('');
+    try {
+      await mutate({ type: 'presence.set', status });
+      setPresenceNotice('Presence saved as ' + (status === 'OFF' ? 'Off' : status[0] + status.slice(1).toLowerCase()) + '.');
+    } catch (error) {
+      setPresenceNotice(error instanceof Error ? error.message : 'Agent presence could not be saved.');
+    } finally {
+      setPresenceSaving(false);
+    }
+  }
+
   return <div className="space-y-5">
     <section className="flex flex-col gap-4 border-b border-white/[0.08] pb-5 xl:flex-row xl:items-end xl:justify-between">
       <div><Kicker>Daily command view</Kicker><h1 className="mt-2 text-3xl font-semibold tracking-tight text-white">Good morning, {displayName.split(' ')[0] || 'Agent'}.</h1><p className="mt-2 text-sm text-slate-400">{liveData ? 'Secure Preview workspace · work the next right record.' : 'Independent Agent · Demo contract level · work the next right record.'}</p></div>
@@ -174,7 +194,7 @@ function HomeView({ workspace, setWorkspace, demoEnabled, displayName, mutate, l
 
     <section className="grid gap-5 xl:grid-cols-[1.2fr_0.8fr]">
       <Card className="overflow-hidden"><div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4"><div><Kicker>Recent policies</Kicker><h2 className="mt-1 text-lg font-semibold">Book activity</h2></div><Link href="/log-a-sale" className="rounded-md border border-red-400/30 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-100 hover:bg-red-500/20">Add one</Link></div><div className="overflow-x-auto"><table className="w-full min-w-[570px] text-left text-xs"><thead className="bg-white/[0.025] text-[9px] uppercase tracking-[0.14em] text-slate-500"><tr><th className="px-5 py-3">Client</th><th className="px-3 py-3">Product</th><th className="px-3 py-3">AP</th><th className="px-3 py-3">Status</th></tr></thead><tbody>{recentPolicies.map((policy) => <tr key={policy.id} className="border-t border-white/[0.06]"><td className="px-5 py-3 font-semibold text-slate-200">{policy.client}<p className="mt-0.5 font-normal text-[10px] text-slate-600">{policy.carrier}</p></td><td className="px-3 py-3 text-slate-400">{policy.product}</td><td className="px-3 py-3 text-slate-200">{money(policy.annualPremium)}</td><td className="px-3 py-3"><Badge tone={policy.lapseRisk ? 'amber' : policy.status === 'Active' ? 'green' : 'slate'}>{policy.status}</Badge></td></tr>)}</tbody></table></div></Card>
-      <Card className="p-5"><Kicker>Phone command</Kicker><h2 className="mt-2 text-lg font-semibold">Inbound and dialer readiness</h2><div className="mt-4 grid grid-cols-2 gap-2"><MetricTile label="Inbound queue" value={String(inbound)} href="/inbound-calls" /><MetricTile label="Callbacks" value={String(callbacks)} href="/dialer" /><MetricTile label="Available agents" value={String(available)} href="/agents" /><MetricTile label="3-line dialer" value={liveData ? 'Gated' : 'Ready'} href="/power-dialer" /></div><div className="mt-4 rounded-md border border-red-400/20 bg-red-500/[0.06] p-3 text-[11px] leading-5 text-red-100/85">{liveData ? 'Call records are durable. Live voice remains disabled until Abel approves a controlled one-lane test with a chosen number.' : 'Demo queue actions are local to this browser. The actual phone provider is not configured and cannot be activated here.'}</div><div className="mt-4 flex gap-2">{(['AVAILABLE', 'BREAK', 'OFF'] as AgentAvailability[]).map((status) => <ActionButton key={status} tone={status === 'AVAILABLE' ? 'green' : 'slate'} onClick={() => { if (demoEnabled) setWorkspace((current) => ({ ...current, availability: status })); else void mutate({ type: 'presence.set', status }); }} className="flex-1">{status === 'OFF' ? 'Off' : status[0] + status.slice(1).toLowerCase()}</ActionButton>)}</div></Card>
+      <Card className="p-5"><Kicker>Phone command</Kicker><h2 className="mt-2 text-lg font-semibold">Inbound and dialer readiness</h2><div className="mt-4 grid grid-cols-2 gap-2"><MetricTile label="Inbound queue" value={String(inbound)} href="/inbound-calls" /><MetricTile label="Callbacks" value={String(callbacks)} href="/dialer" /><MetricTile label="Available agents" value={String(available)} href="/agents" /><MetricTile label="3-line dialer" value={liveData ? 'Gated' : 'Ready'} href="/power-dialer" /></div><div className="mt-4 rounded-md border border-red-400/20 bg-red-500/[0.06] p-3 text-[11px] leading-5 text-red-100/85">{liveData ? 'Call records are durable. Live voice remains disabled until Abel approves a controlled one-lane test with a chosen number.' : 'Demo queue actions are local to this browser. The actual phone provider is not configured and cannot be activated here.'}</div><div className="mt-4 flex gap-2">{(['AVAILABLE', 'BREAK', 'OFF'] as AgentAvailability[]).map((status) => <ActionButton key={status} disabled={presenceSaving || (!demoEnabled && status === availability)} tone={status === 'AVAILABLE' ? 'green' : 'slate'} onClick={() => updatePresence(status)} className="flex-1">{presenceSaving ? 'Saving…' : status === 'OFF' ? 'Off' : status[0] + status.slice(1).toLowerCase()}</ActionButton>)}</div>{presenceNotice ? <p role="status" className="mt-3 text-xs text-amber-100">{presenceNotice}</p> : null}</Card>
     </section>
   </div>;
 }
