@@ -49,6 +49,7 @@ export function LeadsView({ workspace, setWorkspace, demoEnabled, mutate, liveDa
   const [callbackAt, setCallbackAt] = useState('');
   const [disposition, setDisposition] = useState('Follow-up scheduled');
   const [status, setStatus] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const leads = useMemo(() => workspace.leads.filter((lead) => {
     const needle = query.trim().toLowerCase();
@@ -59,29 +60,45 @@ export function LeadsView({ workspace, setWorkspace, demoEnabled, mutate, liveDa
   const selectedTimeline = selected ? workspace.timeline.filter((item) => item.leadId === selected.id) : [];
   const selectedQuotes = selected ? workspace.quotes.filter((quote) => quote.leadId === selected.id) : [];
 
-  function updateLead(id: string, patch: Partial<CommandLead>) {
+  async function saveDurable(mutation: Parameters<typeof mutate>[0], success: string) {
+    if (saving) return false;
+    setSaving(true);
+    setStatus('');
+    try {
+      await mutate(mutation);
+      setStatus(success);
+      return true;
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'The lead change could not be saved.');
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function updateLead(id: string, patch: Partial<CommandLead>) {
     if (!demoEnabled) {
-      if (patch.stage) void mutate({ type: 'lead.update', leadId: id, stage: patch.stage }).catch((error: unknown) => setStatus(error instanceof Error ? error.message : 'Lead update failed.'));
+      if (patch.stage) await saveDurable({ type: 'lead.update', leadId: id, stage: patch.stage }, 'Pipeline stage saved.');
       return;
     }
     setWorkspace((current) => ({ ...current, leads: current.leads.map((lead) => lead.id === id ? { ...lead, ...patch, lastActivity: 'Just now · preview' } : lead) }));
   }
 
-  function assignLead(id: string, assignment: string) {
+  async function assignLead(id: string, assignment: string) {
     if (!demoEnabled) {
-      void mutate({ type: 'lead.update', leadId: id, assignedProfileId: assignment || null }).then(() => setStatus('Lead assignment saved.')).catch((error: unknown) => setStatus(error instanceof Error ? error.message : 'Lead assignment failed.'));
+      await saveDurable({ type: 'lead.update', leadId: id, assignedProfileId: assignment || null }, 'Lead assignment saved.');
       return;
     }
     updateLead(id, { assignedTo: assignment || 'Unassigned', assignedProfileId: undefined });
   }
 
-  function scheduleCallback(id: string, at: string) {
+  async function scheduleCallback(id: string, at: string) {
     if (!at) return;
     if (!demoEnabled) {
-      void mutate({ type: 'lead.update', leadId: id, callbackAt: at }).then(() => {
+      const saved = await saveDurable({ type: 'lead.update', leadId: id, callbackAt: at }, 'Callback saved.');
+      if (saved) {
         setCallbackAt('');
-        setStatus('Callback saved.');
-      }).catch((error: unknown) => setStatus(error instanceof Error ? error.message : 'Callback could not be saved.'));
+      }
       return;
     }
     const label = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(at));
@@ -90,11 +107,11 @@ export function LeadsView({ workspace, setWorkspace, demoEnabled, mutate, liveDa
     setStatus('Preview callback saved.');
   }
 
-  function addTimeline(kind: 'note' | 'disposition', title: string, detail: string) {
+  async function addTimeline(kind: 'note' | 'disposition', title: string, detail: string) {
     if (!selected || !detail.trim()) return;
     if (!demoEnabled) {
-      void mutate({ type: 'lead.activity', leadId: selected.id, kind: kind === 'note' ? 'note' : 'system', title, detail: detail.trim() }).then(() => setStatus(kind === 'note' ? 'Note saved.' : 'Disposition saved.')).catch((error: unknown) => setStatus(error instanceof Error ? error.message : 'Lead activity failed.'));
-      setNote('');
+      const saved = await saveDurable({ type: 'lead.activity', leadId: selected.id, kind: kind === 'note' ? 'note' : 'system', title, detail: detail.trim() }, kind === 'note' ? 'Note saved.' : 'Disposition saved.');
+      if (saved) setNote('');
       return;
     }
     const item = { id: `evt-demo-${selected.id}-${workspace.timeline.length + 1}`, leadId: selected.id, kind, title, detail: detail.trim(), at: 'Just now · preview' } as const;
@@ -140,8 +157,8 @@ export function LeadsView({ workspace, setWorkspace, demoEnabled, mutate, liveDa
     {status ? <div role="status" className="rounded-md border border-red-400/20 bg-red-500/[0.08] px-3 py-2 text-xs text-red-100">{status}</div> : null}
 
     {mode === 'kanban' ? <div className="grid gap-3 overflow-x-auto xl:grid-cols-6">{STAGES.map((column) => <Panel key={column} className="min-w-[210px] p-3"><div className="flex items-center justify-between"><StagePill stage={column} /><span className="text-xs text-slate-600">{leads.filter((lead) => lead.stage === column).length}</span></div><div className="mt-3 space-y-2">{leads.filter((lead) => lead.stage === column).map((lead) => <button type="button" key={lead.id} onClick={() => setSelectedId(lead.id)} className={`w-full rounded-md border p-3 text-left transition ${lead.id === selected?.id ? 'border-red-400/50 bg-red-500/[0.09]' : 'border-white/[0.08] bg-black/20 hover:border-white/20'}`}><LeadName lead={lead} /><p className="mt-3 text-[10px] font-semibold text-slate-500">{lead.callbackAt}</p></button>)}{!leads.some((lead) => lead.stage === column) ? <p className="py-4 text-center text-xs text-slate-600">No records</p> : null}</div></Panel>)}</div> : <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_420px]"><Panel className="overflow-hidden"><div className="grid grid-cols-[minmax(160px,1.3fr)_100px_118px_120px_40px] gap-3 border-b border-white/[0.08] px-4 py-3 text-[9px] font-black uppercase tracking-[0.14em] text-slate-600"><span>Lead</span><span>Stage</span><span>Owner</span><span>Next action</span><span /></div>{leads.map((lead) => <button type="button" key={lead.id} onClick={() => setSelectedId(lead.id)} className={`grid w-full grid-cols-[minmax(160px,1.3fr)_100px_118px_120px_40px] gap-3 border-b border-white/[0.055] px-4 py-3 text-left transition last:border-0 ${lead.id === selected?.id ? 'bg-red-500/[0.08]' : 'hover:bg-white/[0.025]'}`}><LeadName lead={lead} /><span className="self-center"><StagePill stage={lead.stage} /></span><span className="self-center truncate text-xs text-slate-400">{lead.assignedTo}</span><span className="self-center text-xs text-slate-500">{lead.callbackAt}</span><span className="self-center text-right text-red-300">›</span></button>)}{!leads.length ? <p className="p-6 text-sm text-slate-500">No fictional leads match this filter.</p> : null}</Panel>
-      <LeadDetail lead={selected} timeline={selectedTimeline} quotes={selectedQuotes} agents={workspace.agents.map((agent) => ({ id: agent.id, name: agent.name }))} demoEnabled={demoEnabled} assignmentDisabled={!demoEnabled && !isOwner} callbackAt={callbackAt} setCallbackAt={setCallbackAt} onCallback={() => selected && scheduleCallback(selected.id, callbackAt)} note={note} setNote={setNote} disposition={disposition} setDisposition={setDisposition} onAssign={(assignedTo) => selected && assignLead(selected.id, assignedTo)} onStage={(nextStage) => selected && updateLead(selected.id, { stage: nextStage })} onNote={() => addTimeline('note', liveData ? 'Lead note' : 'Preview note', note)} onDisposition={() => addTimeline('disposition', disposition, `Disposition: ${disposition}`)} disabled={false} /></div>}
-    {mode === 'kanban' && selected ? <LeadDetail lead={selected} timeline={selectedTimeline} quotes={selectedQuotes} agents={workspace.agents.map((agent) => ({ id: agent.id, name: agent.name }))} demoEnabled={demoEnabled} assignmentDisabled={!demoEnabled && !isOwner} callbackAt={callbackAt} setCallbackAt={setCallbackAt} onCallback={() => scheduleCallback(selected.id, callbackAt)} note={note} setNote={setNote} disposition={disposition} setDisposition={setDisposition} onAssign={(assignedTo) => assignLead(selected.id, assignedTo)} onStage={(nextStage) => updateLead(selected.id, { stage: nextStage })} onNote={() => addTimeline('note', liveData ? 'Lead note' : 'Preview note', note)} onDisposition={() => addTimeline('disposition', disposition, `Disposition: ${disposition}`)} disabled={false} /> : null}
+      <LeadDetail lead={selected} timeline={selectedTimeline} quotes={selectedQuotes} agents={workspace.agents.map((agent) => ({ id: agent.id, name: agent.name }))} demoEnabled={demoEnabled} assignmentDisabled={!demoEnabled && !isOwner} callbackAt={callbackAt} setCallbackAt={setCallbackAt} onCallback={() => selected && scheduleCallback(selected.id, callbackAt)} note={note} setNote={setNote} disposition={disposition} setDisposition={setDisposition} onAssign={(assignedTo) => selected && assignLead(selected.id, assignedTo)} onStage={(nextStage) => selected && updateLead(selected.id, { stage: nextStage })} onNote={() => addTimeline('note', liveData ? 'Lead note' : 'Preview note', note)} onDisposition={() => addTimeline('disposition', disposition, `Disposition: ${disposition}`)} disabled={saving} /></div>}
+    {mode === 'kanban' && selected ? <LeadDetail lead={selected} timeline={selectedTimeline} quotes={selectedQuotes} agents={workspace.agents.map((agent) => ({ id: agent.id, name: agent.name }))} demoEnabled={demoEnabled} assignmentDisabled={!demoEnabled && !isOwner} callbackAt={callbackAt} setCallbackAt={setCallbackAt} onCallback={() => scheduleCallback(selected.id, callbackAt)} note={note} setNote={setNote} disposition={disposition} setDisposition={setDisposition} onAssign={(assignedTo) => assignLead(selected.id, assignedTo)} onStage={(nextStage) => updateLead(selected.id, { stage: nextStage })} onNote={() => addTimeline('note', liveData ? 'Lead note' : 'Preview note', note)} onDisposition={() => addTimeline('disposition', disposition, `Disposition: ${disposition}`)} disabled={saving} /> : null}
   </div>;
 }
 
