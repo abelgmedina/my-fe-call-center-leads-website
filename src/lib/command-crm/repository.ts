@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { AgentAvailability, CommandAgent, CommandAnnouncement, CommandCall, CommandLead, CommandPolicy, CommandQuote, CommandRateReference, CommandRecruit, CommandResource, CommandTimelineItem, CommandWorkspace, LeadStage } from './types';
+import type { AgentAvailability, CommandAgent, CommandAnnouncement, CommandCall, CommandLead, CommandMessage, CommandMessagePermission, CommandPolicy, CommandQuote, CommandRateReference, CommandRecruit, CommandResource, CommandTimelineItem, CommandWorkspace, LeadStage } from './types';
 import type { CommandIdentity } from './auth';
 import { CommandAuthError } from './auth';
 import { getCommandAdminClient } from './supabase';
@@ -26,6 +26,8 @@ export type CommandMutation =
   | { type: 'policy.log'; leadId: string; carrier: string; product: string; faceAmount: number; monthlyPremium?: number | null; annualPremium?: number | null; effectiveDate?: string | null; status: 'Active' | 'Pending' | 'Lapse risk' | 'Draft'; writingNumber?: string; lapseRisk?: boolean }
   | { type: 'policy.update'; policyId: string; status: 'Active' | 'Pending' | 'Lapse risk' | 'Draft'; lapseRisk?: boolean; carrier?: string; product?: string; faceAmount?: number; monthlyPremium?: number | null; annualPremium?: number | null; effectiveDate?: string | null; writingNumber?: string | null }
   | { type: 'presence.set'; status: AgentAvailability }
+  | { type: 'message.draft'; leadId: string; channel: 'sms' | 'email'; purpose: 'marketing' | 'transactional'; body: string; subject?: string }
+  | { type: 'message.permission'; leadId: string; channel: 'sms' | 'email'; purpose: 'marketing' | 'transactional'; status: 'unknown' | 'granted' | 'denied' | 'do_not_contact'; source: string; evidenceRef?: string }
   | { type: 'announcement.publish'; title: string; body: string; audienceRole?: 'owner' | 'admin' | 'agent' | null }
   | { type: 'announcement.update'; announcementId: string; title: string; body: string; audienceRole?: 'owner' | 'admin' | 'agent' | null }
   | { type: 'announcement.pin'; announcementId: string; pinned: boolean }
@@ -198,19 +200,21 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
   const resources = asRows(resourcesRaw);
   const resourceAssignments = asRows(resourceAssignmentsRaw);
 
-  const [opportunitiesRaw, tasksRaw, activitiesRaw, permissionsRaw, profilesForLeadsRaw, callsRaw] = await Promise.all([
+  const [opportunitiesRaw, tasksRaw, activitiesRaw, permissionsRaw, profilesForLeadsRaw, callsRaw, messagesRaw] = await Promise.all([
     contactIds.length ? must(client.from('opportunities').select('*').eq('workspace_id', identity.workspaceId).in('contact_id', contactIds).order('updated_at', { ascending: false })) : Promise.resolve([]),
     contactIds.length ? must(client.from('follow_up_tasks').select('*').eq('workspace_id', identity.workspaceId).in('contact_id', contactIds).order('due_at', { ascending: true })) : Promise.resolve([]),
     contactIds.length ? must(client.from('activity_events').select('*').eq('workspace_id', identity.workspaceId).in('contact_id', contactIds).order('created_at', { ascending: false }).limit(500)) : Promise.resolve([]),
     contactIds.length ? must(client.from('contact_permissions').select('*').eq('workspace_id', identity.workspaceId).in('contact_id', contactIds)) : Promise.resolve([]),
     assignments.length ? must(client.from('agent_profiles').select('*').eq('agency_id', identity.agencyId).in('id', assignments.map((row) => String(row.agent_profile_id)).filter(Boolean))) : Promise.resolve([]),
     contactIds.length ? must(client.from('call_events').select('*').eq('agency_id', identity.agencyId).in('contact_id', contactIds).order('created_at', { ascending: false }).limit(200)) : Promise.resolve([]),
+    contactIds.length ? must(client.from('messages').select('*').eq('workspace_id', identity.workspaceId).in('contact_id', contactIds).order('created_at', { ascending: true }).limit(500)) : Promise.resolve([]),
   ]);
   const opportunities = asRows(opportunitiesRaw);
   const tasks = asRows(tasksRaw);
   const activities = asRows(activitiesRaw);
   const permissions = asRows(permissionsRaw);
   const calls = asRows(callsRaw);
+  const messages = asRows(messagesRaw);
 
   const contactById = new Map(contacts.map((row) => [String(row.id), row]));
   const assignmentByContact = new Map(assignments.map((row) => [String(row.contact_id), row]));
@@ -258,6 +262,17 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
     title: String(row.kind || 'activity').replace(/^./, (letter) => letter.toUpperCase()),
     detail: String(row.body || ''),
     at: displayDate(row.created_at),
+  }));
+
+  const messageRows: CommandMessage[] = messages.map((row) => ({
+    id: String(row.id), leadId: String(row.contact_id || ''), body: String(row.body || ''), at: displayDate(row.created_at),
+    direction: row.direction === 'inbound' ? 'inbound' : 'outbound', channel: row.channel === 'email' ? 'Email' : 'SMS',
+    status: row.status === 'draft' ? 'Draft' : row.status === 'blocked' ? 'Blocked' : 'Received',
+  }));
+  const messagePermissions: CommandMessagePermission[] = permissions.map((row) => ({
+    leadId: String(row.contact_id || ''), channel: row.channel === 'email' ? 'Email' : 'SMS', purpose: row.purpose === 'transactional' ? 'Transactional' : 'Marketing',
+    status: row.status === 'granted' ? 'Documented' : row.status === 'denied' ? 'Denied' : row.status === 'do_not_contact' ? 'Do not contact' : 'Unknown',
+    source: String(row.source || 'Not recorded'), capturedAt: displayDate(row.captured_at || row.updated_at || row.created_at),
   }));
 
   const quoteRows: CommandQuote[] = quotes.map((row) => {
@@ -382,7 +397,8 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
       timeline,
       policies: book,
       quotes: quoteRows,
-      messages: [],
+      messages: messageRows,
+      messagePermissions,
       calls: callRows,
       agents,
       recruits,
@@ -511,6 +527,28 @@ async function setPresence(identity: CommandIdentity, status: AgentAvailability)
   await must(admin().from('agent_presence').upsert({ agency_id: identity.agencyId, agent_profile_id: identity.profileId, status: mapped, updated_at: new Date().toISOString() }, { onConflict: 'agency_id,agent_profile_id' }));
 }
 
+async function saveMessageDraft(identity: CommandIdentity, mutation: Extract<CommandMutation, { type: 'message.draft' }>) {
+  await commandLeadScope(identity, mutation.leadId);
+  const client = admin();
+  const contact = asRow(await must(client.from('contacts').select('id,phone,email').eq('workspace_id', identity.workspaceId).eq('id', mutation.leadId).maybeSingle()));
+  if (!contact || (mutation.channel === 'sms' && !contact.phone) || (mutation.channel === 'email' && !contact.email)) throw new CommandAuthError('FORBIDDEN');
+  const existing = asRow(await must(client.from('message_threads').select('id').eq('workspace_id', identity.workspaceId).eq('contact_id', mutation.leadId).eq('channel', mutation.channel).order('updated_at', { ascending: false }).limit(1).maybeSingle()));
+  const thread = existing || asRow(await must(client.from('message_threads').insert({ workspace_id: identity.workspaceId, contact_id: mutation.leadId, channel: mutation.channel, provider_account_ref: 'delivery-disabled', owned_destination: 'delivery-disabled', subject: mutation.subject || null, paused_outreach: false }).select('id').single()));
+  if (!thread?.id) throw new Error('Message draft thread creation did not return an id.');
+  const now = new Date().toISOString();
+  await must(client.from('messages').insert({ workspace_id: identity.workspaceId, thread_id: thread.id, contact_id: mutation.leadId, channel: mutation.channel, direction: 'outbound', purpose: mutation.purpose, status: 'draft', body: mutation.body, subject: mutation.subject || null }));
+  await must(client.from('message_threads').update({ last_message_at: now, updated_at: now }).eq('id', thread.id).eq('workspace_id', identity.workspaceId));
+  await must(client.from('activity_events').insert({ workspace_id: identity.workspaceId, contact_id: mutation.leadId, kind: mutation.channel === 'sms' ? 'sms' : 'email', body: 'Stored ' + mutation.channel.toUpperCase() + ' draft. Delivery is disabled.', created_by: identity.userId, created_by_label: identity.displayName }));
+}
+
+async function saveMessagePermission(identity: CommandIdentity, mutation: Extract<CommandMutation, { type: 'message.permission' }>) {
+  await commandLeadScope(identity, mutation.leadId);
+  const client = admin(); const now = new Date().toISOString();
+  await must(client.from('contact_permissions').upsert({ workspace_id: identity.workspaceId, contact_id: mutation.leadId, channel: mutation.channel, purpose: mutation.purpose, status: mutation.status, source: mutation.source, evidence_ref: mutation.evidenceRef || null, captured_at: now, updated_at: now }, { onConflict: 'workspace_id,contact_id,channel,purpose' }));
+  if (mutation.status === 'do_not_contact') await must(client.from('message_threads').update({ paused_outreach: true, updated_at: now }).eq('workspace_id', identity.workspaceId).eq('contact_id', mutation.leadId).eq('channel', mutation.channel));
+  await must(client.from('activity_events').insert({ workspace_id: identity.workspaceId, contact_id: mutation.leadId, kind: 'permission', body: mutation.channel.toUpperCase() + ' ' + mutation.purpose + ' permission recorded as ' + mutation.status + '.', created_by: identity.userId, created_by_label: identity.displayName }));
+}
+
 async function mutateOwnerContent(identity: CommandIdentity, mutation: Extract<CommandMutation, { type: 'announcement.publish' | 'announcement.update' | 'announcement.pin' | 'announcement.archive' | 'resource.save' | 'rate-reference.save' | 'recruit.create' | 'recruit.update' }>) {
   if (identity.role !== 'owner') throw new CommandAuthError('FORBIDDEN');
   const client = admin();
@@ -570,6 +608,8 @@ export async function applyCommandMutation(identity: CommandIdentity, mutation: 
     case 'policy.log': return logPolicy(identity, mutation);
     case 'policy.update': return updatePolicy(identity, mutation);
     case 'presence.set': return setPresence(identity, mutation.status);
+    case 'message.draft': return saveMessageDraft(identity, mutation);
+    case 'message.permission': return saveMessagePermission(identity, mutation);
     case 'announcement.publish':
     case 'announcement.update':
     case 'announcement.pin':

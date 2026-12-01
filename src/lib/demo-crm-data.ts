@@ -136,6 +136,7 @@ export type DemoWorkspace = {
   policies: DemoPolicy[];
   quotes: DemoQuote[];
   messages: DemoMessage[];
+  messagePermissions: [];
   calls: DemoCall[];
   agents: DemoAgent[];
   recruits: DemoRecruit[];
@@ -191,6 +192,7 @@ const seed: DemoWorkspace = {
     { id: 'msg-004', leadId: 'lead-003', body: 'Please email the estimate when you have a minute.', at: 'Yesterday', direction: 'inbound' },
     { id: 'msg-005', leadId: 'lead-004', body: 'Appointment prep note saved — no message was sent.', at: 'Yesterday', direction: 'system' },
   ],
+  messagePermissions: [],
   calls: [
     { id: 'call-001', leadId: 'lead-001', leadName: 'Dana Cole', direction: 'Inbound', disposition: 'Queued', at: 'Today · 9:38 AM', duration: '—', note: 'Demo inbound lead is ready for agent review.' },
     { id: 'call-002', leadId: 'lead-002', leadName: 'Morgan Reyes', direction: 'Outbound', disposition: 'Callback', at: 'Today · 8:55 AM', duration: '00:42', note: 'Preview dialer event; no carrier connection occurred.' },
@@ -239,6 +241,6 @@ export function createDemoWorkspace(): DemoWorkspace {
 
 export function createEmptyWorkspace(): DemoWorkspace {
   return {
-    leads: [], timeline: [], policies: [], quotes: [], messages: [], calls: [], agents: [], recruits: [], announcements: [], resources: [], rateReferences: [], templates: [], availability: 'OFF', dialerLines: [{ line: 1, state: 'Ready' }, { line: 2, state: 'Ready' }, { line: 3, state: 'Ready' }],
+    leads: [], timeline: [], policies: [], quotes: [], messages: [], messagePermissions: [], calls: [], agents: [], recruits: [], announcements: [], resources: [], rateReferences: [], templates: [], availability: 'OFF', dialerLines: [{ line: 1, state: 'Ready' }, { line: 2, state: 'Ready' }, { line: 3, state: 'Ready' }],
   };
 }

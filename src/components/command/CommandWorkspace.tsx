@@ -208,8 +208,39 @@ function ProviderGatedView({ label, title, detail, calls = [] }: { label: string
 }
 
 function MessagingView(props: CommandViewProps) {
-  if (!props.demoEnabled) return <ProviderGatedView label="Messaging" title="Provider messaging is locked" detail="Message history will become durable with a consent-aware provider integration. Sending remains off until sender identity, opt-out controls, delivery handling, and an approved test are all in place." />;
+  if (!props.demoEnabled) return <DurableMessagingView {...props} />;
   return <MessagingPreviewView {...props} />;
+}
+
+function DurableMessagingView({ workspace, mutate }: CommandViewProps) {
+  const [selectedId, setSelectedId] = useState(workspace.leads[0]?.id || '');
+  const [channel, setChannel] = useState<'sms' | 'email'>('sms');
+  const [purpose, setPurpose] = useState<'marketing' | 'transactional'>('marketing');
+  const [body, setBody] = useState(''); const [subject, setSubject] = useState(''); const [source, setSource] = useState('Manual CRM entry');
+  const [permission, setPermission] = useState<'unknown' | 'granted' | 'denied' | 'do_not_contact'>('unknown');
+  const [busy, setBusy] = useState(false); const [notice, setNotice] = useState('');
+  const selected = workspace.leads.find((lead) => lead.id === selectedId) || workspace.leads[0];
+  const thread = workspace.messages.filter((message) => message.leadId === selected?.id);
+  const permissions = workspace.messagePermissions.filter((item) => item.leadId === selected?.id);
+  async function saveDraft() {
+    if (!selected || !body.trim() || busy) return;
+    setBusy(true); setNotice('');
+    try { await mutate({ type: 'message.draft', leadId: selected.id, channel, purpose, body: body.trim(), ...(channel === 'email' && subject.trim() ? { subject: subject.trim() } : {}) }); setBody(''); setSubject(''); setNotice('Draft stored in the durable Preview timeline. Nothing was sent.'); }
+    catch (error) { setNotice(error instanceof Error ? error.message : 'The draft could not be stored.'); } finally { setBusy(false); }
+  }
+  async function savePermission() {
+    if (!selected || !source.trim() || busy) return;
+    setBusy(true); setNotice('');
+    try { await mutate({ type: 'message.permission', leadId: selected.id, channel, purpose, status: permission, source: source.trim() }); setNotice(permission === 'do_not_contact' ? 'Opt-out recorded and outreach is paused for this channel.' : 'Permission record saved to the durable Preview timeline.'); }
+    catch (error) { setNotice(error instanceof Error ? error.message : 'The permission record could not be saved.'); } finally { setBusy(false); }
+  }
+  return <div className="space-y-5"><PageIntro label="Messaging" title="Durable history and draft-only outreach." detail="Inbound history, consent records, and drafts are stored per assigned lead. Sending is hard-disabled: no provider, SMS, or email action can happen here." />
+    <div className="grid gap-5 xl:grid-cols-[280px_1fr]">
+      <Card className="max-h-[720px] overflow-auto"><div className="border-b border-white/[0.08] p-4"><Kicker>Assigned leads</Kicker><p className="mt-1 text-xs text-slate-500">Select a durable record</p></div>{workspace.leads.map((lead) => <button key={lead.id} type="button" onClick={() => setSelectedId(lead.id)} className={'w-full border-b border-white/[0.06] p-4 text-left ' + (lead.id === selected?.id ? 'bg-red-500/[0.09]' : 'hover:bg-white/[0.04]')}><p className="text-sm font-semibold text-white">{lead.name}</p><p className="mt-1 text-xs text-slate-500">{lead.phone || lead.email || 'No reachable destination'}</p></button>)}{!workspace.leads.length ? <Empty label="No assigned durable leads are available." /> : null}</Card>
+      <div className="space-y-5"><Card className="p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><Kicker>Conversation record</Kicker><h2 className="mt-1 text-xl font-semibold">{selected?.name || 'Select a lead'}</h2><p className="mt-1 text-xs text-slate-500">{selected?.phone} · {selected?.email || 'No email'}</p></div><Badge tone="amber">Sending OFF</Badge></div><div className="mt-5 max-h-[300px] space-y-3 overflow-auto">{thread.map((message) => <div key={message.id} className={'max-w-[85%] rounded-lg border p-3 text-xs leading-5 ' + (message.direction === 'inbound' ? 'mr-auto border-white/[0.1] bg-white/[0.04] text-slate-200' : 'ml-auto border-amber-400/20 bg-amber-500/[0.06] text-amber-50')}><p>{message.body}</p><p className="mt-1 text-[10px] text-slate-500">{message.channel || 'SMS'} · {message.status || 'Stored'} · {message.at}</p></div>)}{!thread.length ? <Empty label="No durable message records for this lead." /> : null}</div></Card>
+        <div className="grid gap-5 lg:grid-cols-2"><Card className="p-5"><Kicker>Compose draft</Kicker><p className="mt-2 text-sm text-slate-400">This stores a draft only. There is no send control.</p><div className="mt-4 grid grid-cols-2 gap-2"><select value={channel} onChange={(event) => setChannel(event.target.value as 'sms' | 'email')} className="rounded border border-white/[0.1] bg-black/20 p-2 text-xs text-white"><option value="sms">SMS</option><option value="email">Email</option></select><select value={purpose} onChange={(event) => setPurpose(event.target.value as 'marketing' | 'transactional')} className="rounded border border-white/[0.1] bg-black/20 p-2 text-xs text-white"><option value="marketing">Marketing</option><option value="transactional">Transactional</option></select></div>{channel === 'email' ? <input value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="Subject (optional)" className="mt-2 w-full rounded border border-white/[0.1] bg-black/20 p-2 text-xs text-white" /> : null}<textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder="Draft content — not sent" className="mt-2 min-h-[110px] w-full rounded border border-white/[0.1] bg-black/20 p-2 text-xs text-white" /><ActionButton disabled={busy || !selected || !body.trim()} onClick={() => { void saveDraft(); }} className="mt-3">{busy ? 'Saving…' : 'Store draft (not send)'}</ActionButton></Card>
+          <Card className="p-5"><Kicker tone="amber">Consent / opt-out</Kicker><p className="mt-2 text-sm text-slate-400">Record the source before a future provider workflow is considered.</p><select value={permission} onChange={(event) => setPermission(event.target.value as 'unknown' | 'granted' | 'denied' | 'do_not_contact')} className="mt-4 w-full rounded border border-white/[0.1] bg-black/20 p-2 text-xs text-white"><option value="unknown">Unknown</option><option value="granted">Documented consent</option><option value="denied">Denied</option><option value="do_not_contact">Do not contact / opt-out</option></select><input value={source} onChange={(event) => setSource(event.target.value)} placeholder="Consent source" className="mt-2 w-full rounded border border-white/[0.1] bg-black/20 p-2 text-xs text-white" /><ActionButton disabled={busy || !selected || !source.trim()} tone="slate" onClick={() => { void savePermission(); }} className="mt-3">{busy ? 'Saving…' : 'Save permission record'}</ActionButton><div className="mt-4 space-y-2">{permissions.map((item) => <div key={item.channel + item.purpose} className="rounded border border-white/[0.07] p-2 text-[10px] text-slate-400"><p>{item.channel} · {item.purpose}: <span className="font-semibold text-slate-200">{item.status}</span></p><p className="mt-1">{item.source} · {item.capturedAt}</p></div>)}{!permissions.length ? <p className="text-xs text-amber-100">No consent or opt-out record exists yet.</p> : null}</div></Card></div>
+        {notice ? <p role="status" className="text-xs text-amber-100">{notice}</p> : null}</div></div></div>;
 }
 
 function MessagingPreviewView({ workspace, setWorkspace }: CommandViewProps) {

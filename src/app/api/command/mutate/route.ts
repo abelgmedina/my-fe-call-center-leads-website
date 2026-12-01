@@ -3,12 +3,13 @@ import { CommandAuthError, requireCommandIdentity } from '@/lib/command-crm/auth
 import { applyCommandMutation, loadCommandSnapshot, type CommandMutation } from '@/lib/command-crm/repository';
 import { policyCorrection } from '@/lib/command-crm/policy-correction';
 import { recruitCreation } from '@/lib/command-crm/recruit-input';
+import { messageDraftInput, messagePermissionInput } from '@/lib/command-crm/message-input';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 const allowed = new Set<CommandMutation['type']>([
-  'lead.update', 'lead.activity', 'quote.save', 'policy.log', 'policy.update', 'presence.set', 'announcement.publish', 'announcement.update', 'announcement.pin', 'announcement.archive', 'resource.save', 'recruit.create', 'recruit.update',
+  'lead.update', 'lead.activity', 'quote.save', 'policy.log', 'policy.update', 'presence.set', 'message.draft', 'message.permission', 'announcement.publish', 'announcement.update', 'announcement.pin', 'announcement.archive', 'resource.save', 'rate-reference.save', 'recruit.create', 'recruit.update',
 ]);
 const stages = new Set(['New', 'Contacted', 'Quoted', 'Appointment', 'Application', 'Closed']);
 const policyStatuses = new Set(['Active', 'Pending', 'Lapse risk', 'Draft']);
@@ -108,6 +109,12 @@ export function readMutation(value: unknown): CommandMutation | null {
   }
   if (candidate.type === 'presence.set') {
     return typeof candidate.status === 'string' && presenceStatuses.has(candidate.status) ? { type: 'presence.set', status: candidate.status as 'AVAILABLE' | 'BREAK' | 'OFF' } : null;
+  }
+  if (candidate.type === 'message.draft') {
+    return messageDraftInput(candidate);
+  }
+  if (candidate.type === 'message.permission') {
+    return messagePermissionInput(candidate);
   }
   if (candidate.type === 'announcement.publish') {
     const title = text(candidate.title, 180, 1);
