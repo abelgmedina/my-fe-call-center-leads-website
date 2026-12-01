@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { AgentAvailability, CommandAgent, CommandAnnouncement, CommandCall, CommandLead, CommandPolicy, CommandQuote, CommandRecruit, CommandResource, CommandTimelineItem, CommandWorkspace, LeadStage } from './types';
+import type { AgentAvailability, CommandAgent, CommandAnnouncement, CommandCall, CommandLead, CommandPolicy, CommandQuote, CommandRateReference, CommandRecruit, CommandResource, CommandTimelineItem, CommandWorkspace, LeadStage } from './types';
 import type { CommandIdentity } from './auth';
 import { CommandAuthError } from './auth';
 import { getCommandAdminClient } from './supabase';
@@ -8,6 +8,7 @@ import { canTransitionRecruitStage, recruitPipelineStage } from './recruit-input
 import { canReadAnnouncement, canReadResource } from './content-access';
 import { policyMetrics } from './metrics';
 import { manualQuotePreparation } from './quote-intake';
+import { decodeRateReference, encodeRateReference, rateReferenceInput, rateReferenceTitle } from './rate-reference';
 
 type Row = Record<string, unknown>;
 
@@ -30,6 +31,7 @@ export type CommandMutation =
   | { type: 'announcement.pin'; announcementId: string; pinned: boolean }
   | { type: 'announcement.archive'; announcementId: string }
   | { type: 'resource.save'; resourceId?: string; title: string; category: string; description: string; resourceUrl?: string | null; visibility: 'agency' | 'assigned' | 'owner'; publish: boolean }
+  | { type: 'rate-reference.save'; resourceId?: string; product: string; carrier?: string; source: string; effectiveDate: string; notes?: string; sourceUrl?: string | null }
   | { type: 'recruit.create'; name: string; email?: string; phone?: string; source: string }
   | { type: 'recruit.update'; candidateId: string; stage: string };
 
@@ -348,6 +350,12 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
       ...(typeof row.resource_url === 'string' && row.resource_url ? { sourceUrl: row.resource_url } : {}),
     }));
 
+  const rateReferences: CommandRateReference[] = resources.map((row) => {
+    const reference = decodeRateReference(row.description);
+    if (!reference) return null;
+    return { id: String(row.id), product: reference.product, carrier: reference.carrier, source: reference.source, effectiveDate: reference.effectiveDate, notes: reference.notes, ...(typeof row.resource_url === 'string' && row.resource_url ? { sourceUrl: row.resource_url } : {}), updatedAt: displayDate(row.updated_at || row.created_at) };
+  }).filter((reference): reference is CommandRateReference => Boolean(reference));
+
   const callRows: CommandCall[] = calls.map((row) => {
     const contact = contactById.get(String(row.contact_id));
     const startedAt = iso(row.started_at);
@@ -380,6 +388,7 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
       recruits,
       announcements: announcementRows,
       resources: resourceRows,
+      rateReferences,
       templates: [],
       availability: availability(ownPresence?.status),
       dialerLines: [{ line: 1, state: 'Ready' }, { line: 2, state: 'Ready' }, { line: 3, state: 'Ready' }],
@@ -502,7 +511,7 @@ async function setPresence(identity: CommandIdentity, status: AgentAvailability)
   await must(admin().from('agent_presence').upsert({ agency_id: identity.agencyId, agent_profile_id: identity.profileId, status: mapped, updated_at: new Date().toISOString() }, { onConflict: 'agency_id,agent_profile_id' }));
 }
 
-async function mutateOwnerContent(identity: CommandIdentity, mutation: Extract<CommandMutation, { type: 'announcement.publish' | 'announcement.update' | 'announcement.pin' | 'announcement.archive' | 'resource.save' | 'recruit.create' | 'recruit.update' }>) {
+async function mutateOwnerContent(identity: CommandIdentity, mutation: Extract<CommandMutation, { type: 'announcement.publish' | 'announcement.update' | 'announcement.pin' | 'announcement.archive' | 'resource.save' | 'rate-reference.save' | 'recruit.create' | 'recruit.update' }>) {
   if (identity.role !== 'owner') throw new CommandAuthError('FORBIDDEN');
   const client = admin();
   if (mutation.type === 'announcement.publish') {
@@ -519,6 +528,14 @@ async function mutateOwnerContent(identity: CommandIdentity, mutation: Extract<C
   }
   if (mutation.type === 'announcement.archive') {
     await must(client.from('announcements').update({ archived_at: new Date().toISOString(), pinned: false }).eq('id', mutation.announcementId).eq('agency_id', identity.agencyId).is('archived_at', null));
+    return;
+  }
+  if (mutation.type === 'rate-reference.save') {
+    const reference = rateReferenceInput(mutation);
+    if (!reference) throw new CommandAuthError('FORBIDDEN');
+    const values = { agency_id: identity.agencyId, title: rateReferenceTitle(reference), category: 'Approved rate reference', description: encodeRateReference(reference), resource_url: mutation.sourceUrl?.trim() || null, visibility: 'owner' as const, published_at: new Date().toISOString(), created_by: identity.userId };
+    if (mutation.resourceId) await must(client.from('resource_library').update(values).eq('id', mutation.resourceId).eq('agency_id', identity.agencyId));
+    else await must(client.from('resource_library').insert(values));
     return;
   }
   if (mutation.type === 'resource.save') {
@@ -558,6 +575,7 @@ export async function applyCommandMutation(identity: CommandIdentity, mutation: 
     case 'announcement.pin':
     case 'announcement.archive':
     case 'resource.save':
+    case 'rate-reference.save':
     case 'recruit.create':
     case 'recruit.update': return mutateOwnerContent(identity, mutation);
   }

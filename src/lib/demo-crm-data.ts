@@ -141,6 +141,7 @@ export type DemoWorkspace = {
   recruits: DemoRecruit[];
   announcements: DemoAnnouncement[];
   resources: DemoResource[];
+  rateReferences: [];
   templates: DemoTemplate[];
   availability: AgentAvailability;
   dialerLines: DemoDialerLine[];
@@ -218,6 +219,7 @@ const seed: DemoWorkspace = {
     { id: 'res-003', title: 'Carrier Directory Placeholder · Demo', category: 'Carrier info', summary: 'No real carrier phones, e-apps, or underwriting rules have been imported into this preview.', asOf: 'Nov 2026 · demo card', access: 'Agency' },
     { id: 'res-004', title: 'Agent Onboarding Scorecard · Demo', category: 'Training', summary: 'Illustrative manager checklist for recruiting milestones and first-call readiness.', asOf: 'Nov 2026 · demo card', access: 'Assigned' },
   ],
+  rateReferences: [],
   templates: [
     { id: 'tmpl-001', title: 'New lead acknowledgement · Demo', channel: 'SMS', body: 'Hi {{first_name}}, thanks for requesting information. What time works for a quick review?', status: 'Approved for preview' },
     { id: 'tmpl-002', title: 'Callback reminder · Demo', channel: 'SMS', body: 'Hi {{first_name}}, this is a preview template. Please reply STOP to opt out.', status: 'Draft' },
@@ -237,6 +239,6 @@ export function createDemoWorkspace(): DemoWorkspace {
 
 export function createEmptyWorkspace(): DemoWorkspace {
   return {
-    leads: [], timeline: [], policies: [], quotes: [], messages: [], calls: [], agents: [], recruits: [], announcements: [], resources: [], templates: [], availability: 'OFF', dialerLines: [{ line: 1, state: 'Ready' }, { line: 2, state: 'Ready' }, { line: 3, state: 'Ready' }],
+    leads: [], timeline: [], policies: [], quotes: [], messages: [], calls: [], agents: [], recruits: [], announcements: [], resources: [], rateReferences: [], templates: [], availability: 'OFF', dialerLines: [{ line: 1, state: 'Ready' }, { line: 2, state: 'Ready' }, { line: 3, state: 'Ready' }],
   };
 }

@@ -11,11 +11,12 @@ export type CommandAgent = { id: string; name: string; contractLevel: string; av
 export type CommandRecruit = { id: string; name: string; email: string; phone: string; stage: 'New' | 'Interview' | 'Contracting' | 'Activated' | 'Rejected' | 'Archived'; owner: string; updatedAt: string };
 export type CommandAnnouncement = { id: string; title: string; body: string; author: string; createdAt: string; pinned: boolean };
 export type CommandResource = { id: string; title: string; category: string; summary: string; asOf: string; access: 'Agency' | 'Assigned' | 'Owner'; visibility?: 'agency' | 'assigned' | 'owner'; sourceUrl?: string };
+export type CommandRateReference = { id: string; product: string; carrier: string; source: string; effectiveDate: string; sourceUrl?: string; notes: string; updatedAt: string };
 export type CommandTemplate = { id: string; title: string; channel: 'SMS' | 'Email'; body: string; status: 'Draft' | 'Approved for preview' };
 export type CommandDialerLine = { line: 1 | 2 | 3; leadId?: string; state: 'Ready' | 'Previewing' | 'Wrap-up' };
-export type CommandWorkspace = { leads: CommandLead[]; timeline: CommandTimelineItem[]; policies: CommandPolicy[]; quotes: CommandQuote[]; messages: CommandMessage[]; calls: CommandCall[]; agents: CommandAgent[]; recruits: CommandRecruit[]; announcements: CommandAnnouncement[]; resources: CommandResource[]; templates: CommandTemplate[]; availability: AgentAvailability; dialerLines: CommandDialerLine[] };
+export type CommandWorkspace = { leads: CommandLead[]; timeline: CommandTimelineItem[]; policies: CommandPolicy[]; quotes: CommandQuote[]; messages: CommandMessage[]; calls: CommandCall[]; agents: CommandAgent[]; recruits: CommandRecruit[]; announcements: CommandAnnouncement[]; resources: CommandResource[]; rateReferences: CommandRateReference[]; templates: CommandTemplate[]; availability: AgentAvailability; dialerLines: CommandDialerLine[] };
 
 /** The durable empty state is never populated from demo fixtures. */
 export function createEmptyCommandWorkspace(): CommandWorkspace {
-  return { leads: [], timeline: [], policies: [], quotes: [], messages: [], calls: [], agents: [], recruits: [], announcements: [], resources: [], templates: [], availability: 'OFF', dialerLines: [{ line: 1, state: 'Ready' }, { line: 2, state: 'Ready' }, { line: 3, state: 'Ready' }] };
+  return { leads: [], timeline: [], policies: [], quotes: [], messages: [], calls: [], agents: [], recruits: [], announcements: [], resources: [], rateReferences: [], templates: [], availability: 'OFF', dialerLines: [{ line: 1, state: 'Ready' }, { line: 2, state: 'Ready' }, { line: 3, state: 'Ready' }] };
 }
