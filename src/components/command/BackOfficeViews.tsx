@@ -321,17 +321,29 @@ export function AgencyControlView({ workspace, setWorkspace, demoEnabled }: Comm
   </div>;
 }
 
-export function AgentApprovalsView({ workspace, setWorkspace, demoEnabled, isOwner }: CommandViewProps) {
+export function AgentApprovalsView({ workspace, setWorkspace, demoEnabled, isOwner, mutate }: CommandViewProps) {
   const candidates = workspace.recruits.filter((recruit) => recruit.stage === 'Contracting' || recruit.stage === 'Interview');
-  function approve(id: string) {
-    if (!demoEnabled || !isOwner) return;
-    setWorkspace((current) => ({ ...current, recruits: current.recruits.map((recruit) => recruit.id === id ? { ...recruit, stage: 'Activated', updatedAt: 'Just now · preview approval' } : recruit) }));
+  const [notice, setNotice] = useState('');
+  async function approve(id: string, nextStage: 'contracting' | 'ready') {
+    if (!isOwner) return;
+    if (!demoEnabled) {
+      setNotice('');
+      try {
+        await mutate({ type: 'recruit.update', candidateId: id, stage: nextStage });
+        setNotice(nextStage === 'ready' ? 'Candidate marked ready in the durable recruiting pipeline. No account or CRM access was created.' : 'Candidate advanced to contracting in the durable recruiting pipeline. No account or CRM access was created.');
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : 'The candidate could not be marked ready.');
+      }
+      return;
+    }
+    setWorkspace((current) => ({ ...current, recruits: current.recruits.map((recruit) => recruit.id === id ? { ...recruit, stage: nextStage === 'ready' ? 'Activated' : 'Contracting', updatedAt: 'Just now · preview approval' } : recruit) }));
   }
-  if (!demoEnabled) return <Empty title="Agent Approvals are available in the Preview demo." />;
   return <div className="space-y-5">
-    <Head kicker="Back office · access control" title="Agent Approvals"><Badge tone={isOwner ? 'red' : 'slate'}>{isOwner ? 'Owner action enabled' : 'Owner-only'}</Badge></Head>
-    <Panel className="overflow-hidden"><div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm"><thead className="bg-white/[0.025] text-[10px] font-black uppercase tracking-[0.14em] text-slate-500"><tr><th className="px-4 py-3">Candidate</th><th className="px-4 py-3">Stage</th><th className="px-4 py-3">Owner</th><th className="px-4 py-3">Updated</th><th className="px-4 py-3">Action</th></tr></thead><tbody>{candidates.map((candidate) => <tr key={candidate.id} className="border-t border-white/[0.07]"><td className="px-4 py-3"><p className="font-semibold text-white">{candidate.name}</p><p className="text-xs text-slate-500">{candidate.email}</p></td><td className="px-4 py-3"><Badge tone={candidate.stage === 'Contracting' ? 'amber' : 'slate'}>{candidate.stage}</Badge></td><td className="px-4 py-3 text-slate-400">{candidate.owner}</td><td className="px-4 py-3 text-slate-500">{candidate.updatedAt}</td><td className="px-4 py-3"><button type="button" disabled={!isOwner} onClick={() => approve(candidate.id)} className="rounded-md border border-red-400/25 bg-red-500/10 px-2.5 py-1.5 text-xs font-bold text-red-100 hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-40">Approve demo</button></td></tr>)}{candidates.length === 0 ? <tr><td colSpan={5} className="px-4 py-9 text-center text-slate-500">No demo candidates awaiting approval.</td></tr> : null}</tbody></table></div></Panel>
-    <p className="text-xs text-slate-500">This action changes only a demo recruiting card. It cannot create an account or grant production privileges.</p>
+    <Head kicker="Back office · candidate readiness" title="Agent Approvals"><Badge tone={isOwner ? (demoEnabled ? 'red' : 'green') : 'slate'}>{isOwner ? (demoEnabled ? 'Preview owner action' : 'Owner review enabled') : 'Owner-only'}</Badge></Head>
+    {!demoEnabled ? <Panel className="border-amber-400/20 bg-amber-500/[0.045] p-4"><p className="text-sm font-semibold text-amber-100">This advances a recruiting candidate, not an account.</p><p className="mt-1 text-xs leading-5 text-amber-100/70">Marking a candidate ready records their recruiting stage only. It cannot create a login, assign a role, grant lead access, or activate any provider workflow.</p></Panel> : null}
+    <Panel className="overflow-hidden"><div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm"><thead className="bg-white/[0.025] text-[10px] font-black uppercase tracking-[0.14em] text-slate-500"><tr><th className="px-4 py-3">Candidate</th><th className="px-4 py-3">Stage</th><th className="px-4 py-3">Owner</th><th className="px-4 py-3">Updated</th><th className="px-4 py-3">Action</th></tr></thead><tbody>{candidates.map((candidate) => { const nextStage = candidate.stage === 'Contracting' ? 'ready' as const : 'contracting' as const; return <tr key={candidate.id} className="border-t border-white/[0.07]"><td className="px-4 py-3"><p className="font-semibold text-white">{candidate.name}</p><p className="text-xs text-slate-500">{candidate.email}</p></td><td className="px-4 py-3"><Badge tone={candidate.stage === 'Contracting' ? 'amber' : 'slate'}>{candidate.stage}</Badge></td><td className="px-4 py-3 text-slate-400">{candidate.owner}</td><td className="px-4 py-3 text-slate-500">{candidate.updatedAt}</td><td className="px-4 py-3"><button type="button" disabled={!isOwner} onClick={() => { void approve(candidate.id, nextStage); }} className="rounded-md border border-red-400/25 bg-red-500/10 px-2.5 py-1.5 text-xs font-bold text-red-100 hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-40">{demoEnabled ? (nextStage === 'ready' ? 'Approve demo' : 'Advance demo') : (nextStage === 'ready' ? 'Mark ready' : 'Start contracting')}</button></td></tr>; })}{candidates.length === 0 ? <tr><td colSpan={5} className="px-4 py-9 text-center text-slate-500">{demoEnabled ? 'No demo candidates awaiting approval.' : 'No durable candidates awaiting review.'}</td></tr> : null}</tbody></table></div></Panel>
+    {notice ? <p role="status" className="text-xs text-amber-100">{notice}</p> : null}
+    <p className="text-xs text-slate-500">{demoEnabled ? 'This action changes only a demo recruiting card. It cannot create an account or grant production privileges.' : 'Candidate readiness remains a recruiting record only; account provisioning is a separate controlled workflow.'}</p>
   </div>;
 }
 

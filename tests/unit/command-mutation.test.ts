@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { recruitCreation, recruitPipelineStage } from '../../src/lib/command-crm/recruit-input';
+import { canTransitionRecruitStage, recruitCreation, recruitPipelineStage } from '../../src/lib/command-crm/recruit-input';
 
 test('accepts a durable recruit creation with one contact method', () => {
   assert.deepEqual(recruitCreation({ name: 'Ada Recruit', email: 'ada@example.test', source: 'Referral' }), { name: 'Ada Recruit', email: 'ada@example.test', source: 'Referral' });
@@ -16,4 +16,14 @@ test('keeps closed recruit stages out of the new-candidate pipeline', () => {
   assert.equal(recruitPipelineStage('rejected'), 'Rejected');
   assert.equal(recruitPipelineStage('archived'), 'Archived');
   assert.equal(recruitPipelineStage('ready'), 'Activated');
+});
+
+test('allows only forward candidate stages and never treats readiness as account access', () => {
+  assert.equal(canTransitionRecruitStage('new', 'interview'), true);
+  assert.equal(canTransitionRecruitStage('interview', 'contracting'), true);
+  assert.equal(canTransitionRecruitStage('contracting', 'ready'), true);
+  assert.equal(canTransitionRecruitStage('ready', 'archived'), true);
+  assert.equal(canTransitionRecruitStage('new', 'ready'), false);
+  assert.equal(canTransitionRecruitStage('ready', 'contracting'), false);
+  assert.equal(canTransitionRecruitStage('archived', 'interview'), false);
 });

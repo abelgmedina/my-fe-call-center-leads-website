@@ -4,7 +4,7 @@ import type { AgentAvailability, CommandAgent, CommandAnnouncement, CommandCall,
 import type { CommandIdentity } from './auth';
 import { CommandAuthError } from './auth';
 import { getCommandAdminClient } from './supabase';
-import { recruitPipelineStage } from './recruit-input';
+import { canTransitionRecruitStage, recruitPipelineStage } from './recruit-input';
 import { canReadAnnouncement, canReadResource } from './content-access';
 import { policyMetrics } from './metrics';
 import { manualQuotePreparation } from './quote-intake';
@@ -540,6 +540,8 @@ async function mutateOwnerContent(identity: CommandIdentity, mutation: Extract<C
     }));
     return;
   }
+  const candidate = asRow(await must(client.from('recruiting_candidates').select('id,stage').eq('id', mutation.candidateId).eq('agency_id', identity.agencyId).maybeSingle()));
+  if (!candidate || !canTransitionRecruitStage(candidate.stage, mutation.stage)) throw new CommandAuthError('FORBIDDEN');
   await must(client.from('recruiting_candidates').update({ stage: mutation.stage }).eq('id', mutation.candidateId).eq('agency_id', identity.agencyId));
 }
 

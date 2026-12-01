@@ -1,5 +1,6 @@
 export type RecruitCreationInput = { name: string; email?: string; phone?: string; source: string };
 export type RecruitPipelineStage = 'New' | 'Interview' | 'Contracting' | 'Activated' | 'Rejected' | 'Archived';
+export type RecruitStorageStage = 'new' | 'contacted' | 'interview' | 'invited' | 'profile_incomplete' | 'contracting' | 'ready' | 'rejected' | 'archived';
 
 function text(value: unknown, max: number, min = 0) {
   if (typeof value !== 'string') return null;
@@ -26,4 +27,20 @@ export function recruitPipelineStage(value: unknown): RecruitPipelineStage {
   if (value === 'rejected') return 'Rejected';
   if (value === 'archived') return 'Archived';
   return 'New';
+}
+
+/** Candidate movement is deliberately narrower than account provisioning. */
+export function canTransitionRecruitStage(from: unknown, to: unknown) {
+  const allowed: Record<RecruitStorageStage, RecruitStorageStage[]> = {
+    new: ['interview', 'rejected', 'archived'],
+    contacted: ['interview', 'rejected', 'archived'],
+    invited: ['interview', 'rejected', 'archived'],
+    profile_incomplete: ['interview', 'rejected', 'archived'],
+    interview: ['contracting', 'rejected', 'archived'],
+    contracting: ['ready', 'rejected', 'archived'],
+    ready: ['archived'],
+    rejected: ['archived'],
+    archived: [],
+  };
+  return typeof from === 'string' && typeof to === 'string' && from in allowed && allowed[from as RecruitStorageStage].includes(to as RecruitStorageStage);
 }
