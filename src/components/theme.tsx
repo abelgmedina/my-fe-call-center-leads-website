@@ -15,18 +15,16 @@ function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;
 }
 
-export function useTheme() {
-  const [theme, setTheme] = useState<Theme>(DEFAULT_THEME);
-  const [hasExplicitChoice, setHasExplicitChoice] = useState(true);
+function browserThemeState() {
+  if (typeof window === 'undefined') return { theme: DEFAULT_THEME, explicit: true };
+  const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+  return { theme: resolveTheme(stored, window.matchMedia('(prefers-color-scheme: dark)').matches), explicit: stored === 'light' || stored === 'dark' };
+}
 
-  useEffect(() => {
-    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    setHasExplicitChoice(stored === 'light' || stored === 'dark');
-    const next = resolveTheme(stored, media.matches);
-    setTheme(next);
-    applyTheme(next);
-  }, []);
+export function useTheme() {
+  const [initial] = useState(browserThemeState);
+  const [theme, setTheme] = useState<Theme>(initial.theme);
+  const [hasExplicitChoice, setHasExplicitChoice] = useState(initial.explicit);
 
   useEffect(() => {
     if (hasExplicitChoice) return;
@@ -62,7 +60,7 @@ function MoonIcon() {
 export function ThemeToggle({ className }: { className?: string }) {
   const { theme, toggle } = useTheme();
   const isDark = theme === 'dark';
-  return <button type="button" onClick={toggle} className={(className || '') + ' inline-flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'} aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'} aria-pressed={isDark}>
+  return <button suppressHydrationWarning type="button" onClick={toggle} className={(className || '') + ' inline-flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'} aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'} aria-pressed={isDark}>
     {isDark ? <SunIcon /> : <MoonIcon />}<span>{isDark ? 'Light' : 'Dark'}</span>
   </button>;
 }
