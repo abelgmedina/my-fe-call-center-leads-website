@@ -23,7 +23,7 @@ export default async function CommandRoutePage({ view }: { view: CommandView }) 
     } catch {
       // Configuration and provision failures are intentionally shown as a
       // controlled unavailable state, never as a fallback to legacy auth.
-      return <CommandWorkspace view={view} displayName="Command access setup required" role="Restricted" demoEnabled={false} isOwner={false} blandConfigured={false} />;
+      return <CommandWorkspace view={view} displayName="Command access setup required" role="Restricted" demoEnabled={false} isOwner={false} blandWebhookConfigured={false} blandDialingConfigured={false} />;
     }
     // Keep redirect outside the try/catch: Next implements redirect by
     // throwing, and catching it would accidentally render a protected page.
