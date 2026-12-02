@@ -45,8 +45,8 @@ function ReorderableNav({ office, view, order, setOrder, status, compact = false
     <p aria-live="polite" className="sr-only">{status}</p>
     <div className="space-y-1">{items.map((item, index) => {
       const active = item.view === view;
-      const itemClass = 'group flex min-w-0 items-center gap-3 rounded-md px-3 py-2.5 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] ' + (active ? 'bg-blue-500/[.12] text-[var(--text-primary)] ring-1 ring-inset ring-blue-400/35' : 'text-[var(--text-secondary)] hover:bg-blue-500/[.06] hover:text-[var(--text-primary)]');
-      if (!editing) return <Link key={item.view} href={item.href} className={itemClass}><span className={'grid h-5 w-5 place-items-center text-sm ' + (active ? 'text-[var(--accent-cyan)]' : 'text-[var(--text-muted)] group-hover:text-blue-400')}>{item.icon}</span><span className="truncate font-medium">{item.label}</span>{active ? <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[var(--accent-cyan)] shadow-[0_0_10px_var(--accent-cyan)]" /> : null}</Link>;
+      const itemClass = 'group flex min-w-0 items-center gap-3 rounded-md px-3 py-2.5 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] ' + (active ? 'bg-[var(--nav-active-bg)] text-[var(--nav-active-text)] ring-1 ring-inset ring-[var(--nav-active-ring)] shadow-[inset_3px_0_0_var(--nav-active-bar)]' : 'text-[var(--nav-text)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--text-primary)]');
+      if (!editing) return <Link key={item.view} href={item.href} className={itemClass}><span className={'grid h-5 w-5 place-items-center text-sm ' + (active ? 'text-[var(--accent-cyan)]' : 'text-[var(--text-muted)] group-hover:text-blue-400')}>{item.icon}</span><span className="truncate [font-weight:var(--nav-weight)]">{item.label}</span>{active ? <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[var(--accent-cyan)] shadow-[0_0_10px_var(--accent-cyan)]" /> : null}</Link>;
       return <div key={item.view} data-nav-view={item.view} draggable onDragStart={() => setDragging(item.view)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); if (dragging) dropBefore(dragging, item.view); setDragging(null); }} className={'flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-1 py-1 ' + (dragging === item.view ? 'opacity-50' : '')}>
         <button ref={(node) => { if (node) focusRefs.current.set(item.view, node); else focusRefs.current.delete(item.view); }} type="button" aria-label={'Drag ' + item.label} onPointerDown={(event) => { if (event.pointerType !== 'mouse') event.currentTarget.setPointerCapture(event.pointerId); setDragging(item.view); }} onPointerUp={(event) => handlePointerUp(event, item.view)} className="cursor-grab touch-none rounded px-2 py-2 text-blue-300 active:cursor-grabbing" title="Drag to reorder">⠿</button>
         <span className="min-w-0 flex-1 truncate text-xs font-semibold text-[var(--text-primary)]">{item.label}</span>
@@ -67,7 +67,7 @@ export function CommandShell({ children, view, displayName, role, demoEnabled, o
   const navProps = { office, view, order: orders[office], setOrder, status };
 
   return (
-    <main className="min-h-screen bg-[var(--background)] text-[var(--text-primary)] selection:bg-blue-500/30">
+    <main data-command-shell="" className="min-h-screen bg-[var(--background)] text-[var(--text-primary)] selection:bg-blue-500/30">
       <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(900px_circle_at_20%_20%,rgba(37,99,235,.18),transparent_55%),radial-gradient(700px_circle_at_80%_70%,rgba(59,130,246,.08),transparent_55%)]" />
       <div className="relative flex min-h-screen">
         <aside className="sticky top-0 hidden h-screen w-[254px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--sidebar)] px-3 py-4 backdrop-blur-xl lg:flex">
