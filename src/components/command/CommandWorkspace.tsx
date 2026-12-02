@@ -36,7 +36,8 @@ type WorkspaceProps = {
   role: string;
   demoEnabled: boolean;
   isOwner: boolean;
-  blandConfigured: boolean;
+  blandWebhookConfigured: boolean;
+  blandDialingConfigured: boolean;
 };
 
 function Card({ children, className = '' }: { children: React.ReactNode; className?: string }) {
@@ -304,7 +305,7 @@ function demoCallIntelligence(now = new Date()): CommandCallIntelligence[] {
   ];
 }
 
-function AIPowerDialerView({ workspace, demoEnabled, blandConfigured, isOwner }: CommandViewProps) {
+function AIPowerDialerView({ workspace, demoEnabled, blandWebhookConfigured, blandDialingConfigured, isOwner }: CommandViewProps) {
   const [calls, setCalls] = useState<CommandCallIntelligence[]>([]);
   const [callNotice, setCallNotice] = useState('');
   const [transcriptSearch, setTranscriptSearch] = useState('');
@@ -343,7 +344,7 @@ function AIPowerDialerView({ workspace, demoEnabled, blandConfigured, isOwner }:
   const formatTime = (value: string | null) => value ? new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(value)) : 'Time unavailable';
 
   return <div className="space-y-5"><PageIntro label="Upline Agent AI" title="AI Power Dialer" detail="Voice intelligence workspace. Live dialing is disabled in Preview; this screen never starts a provider call." />
-    <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-400/25 bg-blue-500/[0.06] p-4 shadow-[0_0_32px_rgba(34,211,238,0.08)]"><div><p className="text-sm font-semibold text-[var(--text-primary)]">Bland.ai voice agent <span className="ml-2 rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 text-[10px] text-[var(--text-muted)]">{blandConfigured ? 'Configured (server-side)' : 'Not configured'}</span></p><p className="mt-1 text-xs text-[var(--text-muted)]">Server-side status only — no credential is exposed here.</p></div><button type="button" disabled title="Disabled in Preview: no provider is connected" className="rounded-md border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--text-muted)] opacity-60">Start AI dialing</button></section>
+    <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-400/25 bg-blue-500/[0.06] p-4 shadow-[0_0_32px_rgba(34,211,238,0.08)]"><div><p className="text-sm font-semibold text-[var(--text-primary)]">Bland.ai voice agent <span className="ml-2 rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 text-[10px] text-[var(--text-muted)]">{blandWebhookConfigured ? 'Webhook ready (server-side)' : 'Not configured'}</span><span className="ml-2 rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 text-[10px] text-[var(--text-muted)]">{blandDialingConfigured ? 'Dialing configured' : 'Dialing not configured'}</span></p><p className="mt-1 text-xs text-[var(--text-muted)]">Server-side status only — no credential is exposed here. Live dialing remains disabled in Preview.</p></div><button type="button" disabled title="Disabled in Preview: no provider is connected" className="rounded-md border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--text-muted)] opacity-60">Start AI dialing</button></section>
     <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <Card className="p-4"><Kicker>Today’s Calls</Kicker><p className="mt-2 text-2xl font-semibold text-[var(--text-primary)]">{stats.todayCalls}</p><p className="mt-1 text-[10px] text-[var(--text-muted)]">{cardSubtitle}</p></Card>
       <Card className="p-4"><Kicker>Hot Transfers</Kicker><p className="mt-2 text-2xl font-semibold text-[var(--text-primary)]">{stats.hotTransfers}</p><p className="mt-1 text-[10px] text-[var(--text-muted)]">Today · America/Los_Angeles</p></Card>
@@ -392,9 +393,9 @@ function PreviewUnavailable() {
   return <div className="mx-auto max-w-xl py-16 text-center"><Kicker>Secure Preview access required</Kicker><h1 className="mt-3 text-2xl font-semibold text-[var(--text-primary)]">No CRM records are loaded here.</h1><p className="mt-3 text-sm leading-6 text-[var(--text-secondary)]">This route will not fall back to browser fixtures, Sheets, SQLite, GitHub, Twilio, or production data. Bind the isolated Preview Supabase project and provision this account before using live Command records.</p></div>;
 }
 
-export default function CommandWorkspace({ view, displayName, role, demoEnabled, isOwner, blandConfigured }: WorkspaceProps) {
+export default function CommandWorkspace({ view, displayName, role, demoEnabled, isOwner, blandWebhookConfigured, blandDialingConfigured }: WorkspaceProps) {
   const { workspace, setWorkspace, reset, mutate, hydrated, error } = useCommandWorkspace(demoEnabled);
-  const props: CommandViewProps = { workspace, setWorkspace, demoEnabled, isOwner, displayName, liveData: !demoEnabled, mutate, blandConfigured };
+  const props: CommandViewProps = { workspace, setWorkspace, demoEnabled, isOwner, displayName, liveData: !demoEnabled, mutate, blandWebhookConfigured, blandDialingConfigured };
   const content = useMemo(() => {
     if (!hydrated) return <div className="py-16 text-center text-sm text-[var(--text-secondary)]">Loading secure Command data…</div>;
     if (!demoEnabled && error) return <PreviewUnavailable />;

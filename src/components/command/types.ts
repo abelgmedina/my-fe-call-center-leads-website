@@ -10,5 +10,6 @@ export type CommandViewProps = {
   displayName: string;
   liveData: boolean;
   mutate: (mutation: CommandMutation) => Promise<void>;
-  blandConfigured?: boolean;
+  blandWebhookConfigured?: boolean;
+  blandDialingConfigured?: boolean;
 };

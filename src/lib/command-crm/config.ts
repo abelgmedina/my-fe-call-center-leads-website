@@ -16,9 +16,19 @@ export function hasCommandSupabaseAdmin() {
   return hasCommandSupabaseAuth() && Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
 }
 
-/** Boolean-only server status; neither credential ever reaches browser code. */
+/** Boolean-only server status; credentials never reach browser code. */
+export function hasBlandWebhookPreviewConfig() {
+  return hasCommandSupabaseAdmin() && Boolean(process.env.BLAND_WEBHOOK_SECRET?.trim());
+}
+
+/** Outbound dialing needs both Preview-only values and remains hard-disabled in UI. */
+export function hasBlandDialingPreviewConfig() {
+  return hasBlandWebhookPreviewConfig() && Boolean(process.env.BLAND_API_KEY?.trim());
+}
+
+/** @deprecated Use the distinct webhook/dialing booleans for accurate status. */
 export function hasBlandPreviewConfig() {
-  return hasCommandSupabaseAdmin() && Boolean(process.env.BLAND_API_KEY?.trim() && process.env.BLAND_WEBHOOK_SECRET?.trim());
+  return hasBlandDialingPreviewConfig();
 }
 
 /** The webhook secret is server-only and valid only for the explicit Preview cutover. */
