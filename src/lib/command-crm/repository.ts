@@ -109,6 +109,10 @@ function leadProfileValue(profile: Row | undefined, key: string) {
   return typeof value === 'string' || typeof value === 'number' ? value : undefined;
 }
 
+function uuidList(values: unknown[]) {
+  return [...new Set(values.filter((value): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)))];
+}
+
 async function must<T>(query: PromiseLike<{ data: T | null; error: { message: string } | null }>) {
   const { data, error } = await query;
   if (error) throw new Error(error.message);
@@ -160,7 +164,7 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
     .eq('workspace_id', identity.workspaceId);
   if (!isOwner) assignmentQuery = assignmentQuery.eq('agent_profile_id', identity.profileId || '__missing_profile__');
   const assignments = asRows(await must(assignmentQuery));
-  const contactIds = assignments.map((row) => String(row.contact_id)).filter(Boolean);
+  const contactIds = uuidList(assignments.map((row) => row.contact_id));
 
   // A reassigned lead must disappear from the former agent's operational
   // record, notes, tasks, and calls. Their policy ledger remains visible in
@@ -173,7 +177,7 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
     .eq('workspace_id', identity.workspaceId);
   if (!isOwner) policyQuery = policyQuery.eq('agent_profile_id', identity.profileId || '__missing_profile__');
   const policies = asRows(await must(policyQuery));
-  const policyContactIds = policies.map((row) => String(row.contact_id)).filter(Boolean);
+  const policyContactIds = uuidList(policies.map((row) => row.contact_id));
   const visibleContactIds = [...new Set([...contactIds, ...policyContactIds])];
 
   const [contactsRaw, profilesRaw, presenceRaw, quotesRaw, recruitingRaw, announcementsRaw, resourcesRaw, resourceAssignmentsRaw] = await Promise.all([
@@ -200,12 +204,14 @@ export async function loadCommandSnapshot(identity: CommandIdentity): Promise<Co
   const resources = asRows(resourcesRaw);
   const resourceAssignments = asRows(resourceAssignmentsRaw);
 
+  const assignedProfileIds = uuidList(assignments.map((row) => row.agent_profile_id));
+
   const [opportunitiesRaw, tasksRaw, activitiesRaw, permissionsRaw, profilesForLeadsRaw, callsRaw, messagesRaw] = await Promise.all([
     contactIds.length ? must(client.from('opportunities').select('*').eq('workspace_id', identity.workspaceId).in('contact_id', contactIds).order('updated_at', { ascending: false })) : Promise.resolve([]),
     contactIds.length ? must(client.from('follow_up_tasks').select('*').eq('workspace_id', identity.workspaceId).in('contact_id', contactIds).order('due_at', { ascending: true })) : Promise.resolve([]),
     contactIds.length ? must(client.from('activity_events').select('*').eq('workspace_id', identity.workspaceId).in('contact_id', contactIds).order('created_at', { ascending: false }).limit(500)) : Promise.resolve([]),
     contactIds.length ? must(client.from('contact_permissions').select('*').eq('workspace_id', identity.workspaceId).in('contact_id', contactIds)) : Promise.resolve([]),
-    assignments.length ? must(client.from('agent_profiles').select('*').eq('agency_id', identity.agencyId).in('id', assignments.map((row) => String(row.agent_profile_id)).filter(Boolean))) : Promise.resolve([]),
+    assignedProfileIds.length ? must(client.from('agent_profiles').select('*').eq('agency_id', identity.agencyId).in('id', assignedProfileIds)) : Promise.resolve([]),
     contactIds.length ? must(client.from('call_events').select('*').eq('agency_id', identity.agencyId).in('contact_id', contactIds).order('created_at', { ascending: false }).limit(200)) : Promise.resolve([]),
     contactIds.length ? must(client.from('messages').select('*').eq('workspace_id', identity.workspaceId).in('contact_id', contactIds).order('created_at', { ascending: true }).limit(500)) : Promise.resolve([]),
   ]);
