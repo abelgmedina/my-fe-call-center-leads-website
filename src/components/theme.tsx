@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 
 export type Theme = 'light' | 'dark';
 export const DEFAULT_THEME: Theme = 'dark';
@@ -15,35 +15,44 @@ function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;
 }
 
-function browserThemeState() {
-  if (typeof window === 'undefined') return { theme: DEFAULT_THEME, explicit: true };
+function browserTheme(): Theme {
   const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-  return { theme: resolveTheme(stored, window.matchMedia('(prefers-color-scheme: dark)').matches), explicit: stored === 'light' || stored === 'dark' };
+  return resolveTheme(stored, window.matchMedia('(prefers-color-scheme: dark)').matches);
 }
 
-export function useTheme() {
-  const [initial] = useState(browserThemeState);
-  const [theme, setTheme] = useState<Theme>(initial.theme);
-  const [hasExplicitChoice, setHasExplicitChoice] = useState(initial.explicit);
+const themeListeners = new Set<() => void>();
 
-  useEffect(() => {
-    if (hasExplicitChoice) return;
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = (event: MediaQueryListEvent) => {
-      const next: Theme = event.matches ? 'dark' : 'light';
-      setTheme(next);
-      applyTheme(next);
-    };
-    media.addEventListener('change', onChange);
-    return () => media.removeEventListener('change', onChange);
-  }, [hasExplicitChoice]);
+function subscribeTheme(onChange: () => void) {
+  const media = window.matchMedia('(prefers-color-scheme: dark)');
+  const onSystemChange = () => {
+    // Follow the OS only while the user has not picked a theme explicitly.
+    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (stored !== 'light' && stored !== 'dark') applyTheme(browserTheme());
+    onChange();
+  };
+  themeListeners.add(onChange);
+  media.addEventListener('change', onSystemChange);
+  window.addEventListener('storage', onChange);
+  return () => {
+    themeListeners.delete(onChange);
+    media.removeEventListener('change', onSystemChange);
+    window.removeEventListener('storage', onChange);
+  };
+}
+
+/**
+ * Server render and hydration use DEFAULT_THEME (so markup always matches);
+ * React then switches to the browser value. ThemeInitScript has already set
+ * data-theme before hydration, so the page itself never flashes.
+ */
+export function useTheme() {
+  const theme = useSyncExternalStore(subscribeTheme, browserTheme, () => DEFAULT_THEME);
 
   function toggle() {
     const next: Theme = theme === 'dark' ? 'light' : 'dark';
-    setTheme(next);
-    setHasExplicitChoice(true);
     window.localStorage.setItem(THEME_STORAGE_KEY, next);
     applyTheme(next);
+    themeListeners.forEach((listener) => listener());
   }
 
   return { theme, toggle };

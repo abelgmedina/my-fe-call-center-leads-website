@@ -2,9 +2,15 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { ThemeToggle } from '@/components/theme';
 import { BACK_NAV, FRONT_NAV, type CommandView, VIEW_TITLES } from '@/lib/command-routes';
+
+const subscribeNever = () => () => {};
+function localGreeting() {
+  const hour = new Date().getHours();
+  return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+}
 
 type Office = 'front' | 'back';
 
@@ -28,7 +34,8 @@ export function CommandShell({ children, view, displayName, role, demoEnabled, o
   const [showNotices, setShowNotices] = useState(false);
   const nav = office === 'front' ? FRONT_NAV : BACK_NAV;
   const firstName = displayName.trim().split(/\s+/)[0] || 'Agent';
-  const greeting = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening';
+  // Server render/hydration use a neutral greeting so markup matches; the client then shows the local time-of-day greeting.
+  const greeting = useSyncExternalStore(subscribeNever, localGreeting, () => 'Welcome');
 
   return <main className="min-h-screen bg-[var(--background)] text-[var(--text-primary)] selection:bg-blue-500/30">
     <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(900px_circle_at_20%_20%,rgba(37,99,235,.18),transparent_55%),radial-gradient(700px_circle_at_80%_70%,rgba(59,130,246,.08),transparent_55%)]" />
