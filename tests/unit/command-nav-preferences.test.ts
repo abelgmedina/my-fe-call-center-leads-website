@@ -3,11 +3,11 @@ import test from 'node:test';
 import { defaultNavOrder, mergeNavOrder, navStorageKey, validateNavOrder } from '../../src/lib/command-nav-preferences';
 
 test('front navigation default matches the approved Command order', () => {
-  assert.deepEqual(defaultNavOrder('front'), ['home', 'ai-upline', 'leads', 'dialer', 'power-dialer', 'ai-power-dialer', 'inbound-calls', 'quoter', 'recruiting', 'messaging', 'messaging-setup', 'resources']);
+  assert.deepEqual(defaultNavOrder('front'), ['home', 'ai-upline', 'leads', 'dialer', 'power-dialer', 'ai-power-dialer', 'inbound-calls', 'quoter', 'recruiting', 'messaging', 'messaging-setup', 'resources', 'agent-portal']);
 });
 
 test('merge drops removed and duplicate ids, then appends new defaults', () => {
-  assert.deepEqual(mergeNavOrder('front', ['leads', 'leaderboard', 'leads', 'unknown', 'home']), ['leads', 'home', 'ai-upline', 'dialer', 'power-dialer', 'ai-power-dialer', 'inbound-calls', 'quoter', 'recruiting', 'messaging', 'messaging-setup', 'resources']);
+  assert.deepEqual(mergeNavOrder('front', ['leads', 'leaderboard', 'leads', 'unknown', 'home']), ['leads', 'home', 'ai-upline', 'dialer', 'power-dialer', 'ai-power-dialer', 'inbound-calls', 'quoter', 'recruiting', 'messaging', 'messaging-setup', 'resources', 'agent-portal']);
 });
 
 test('API validation rejects foreign, unknown, oversized, and duplicate orders', () => {

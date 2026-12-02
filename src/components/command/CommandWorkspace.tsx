@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CommandShell } from './CommandShell';
 import { DurableVoiceView } from './DurableVoiceView';
+import { AgentPortalView } from './AgentPortalView';
 import { SimulatedPowerDialer } from './SimulatedPowerDialer';
 import { SimulatedAiQueue } from './SimulatedAiQueue';
 import type { CommandViewProps } from './types';
@@ -414,6 +415,7 @@ export default function CommandWorkspace({ view, displayName, role, demoEnabled,
       case 'leaderboard': return <LeaderboardView {...props} />;
       case 'announcements': return <AnnouncementsView {...props} />;
       case 'resources': return <ResourcesView {...props} />;
+      case 'agent-portal': return <AgentPortalView demoEnabled={demoEnabled} isOwner={isOwner} displayName={displayName} />;
       case 'ai-upline': return <AIUplineView {...props} />;
       case 'book-of-business': return <BookOfBusinessView {...props} />;
       case 'agency-control': return <AgencyControlView {...props} />;

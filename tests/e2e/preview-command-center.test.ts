@@ -93,6 +93,7 @@ test('the dashboard remains authenticated and loads fictional Preview data', asy
   const sidebar = body.slice(body.indexOf('<aside'), body.indexOf('</aside>'));
   assert.doesNotMatch(sidebar, /Leaderboard/);
   assert.doesNotMatch(sidebar, /Announcements/);
+  assert.match(sidebar, /Agent Portal/);
 });
 
 test('every direct Command Center route renders in the isolated Preview workspace', async () => {
@@ -108,6 +109,7 @@ test('every direct Command Center route renders in the isolated Preview workspac
     ['/leaderboard', 'Leaderboard'],
     ['/announcements', 'Announcements'],
     ['/resources', 'Resources'],
+    ['/agent-portal', 'Agent Portal'],
     ['/inbound-calls', 'Inbound Calls'],
     ['/ai', 'AI Upline'],
     ['/log-a-sale', 'Log a Sale'],

@@ -1,0 +1,9 @@
+export type CarrierLink = { label: string; url: string };
+export type CarrierCatalogRow = { id: string; agency_id: string | null; slug: string; name: string; agent_support_phone: string | null; agent_portal_url: string | null; eapp_url: string | null; extra_links: CarrierLink[]; notes: string | null; source_note: string | null };
+export type Appointment = { id: string; agent_profile_id: string; carrier_slug: string; writing_number: string | null; status: 'pending' | 'appointed' | 'terminated' | 'not_appointed'; appointed_at: string | null; notes: string | null };
+export const APPOINTMENT_STATUSES = ['pending','appointed','terminated','not_appointed'] as const;
+export function validNpn(value: unknown): value is string { return typeof value === 'string' && /^[0-9]{1,10}$/.test(value); }
+export function validWritingNumber(value: unknown): value is string { return typeof value === 'string' && /^[A-Za-z0-9-]{1,40}$/.test(value); }
+export function validHttpsUrl(value: unknown): value is string { try { const url=new URL(typeof value==='string'?value:''); return url.protocol==='https:' && !/\s/.test(value as string); } catch { return false; } }
+export function validExtraLinks(value: unknown): value is CarrierLink[] { return Array.isArray(value) && value.length<=6 && value.every((link)=>Boolean(link) && typeof link==='object' && Object.keys(link as object).length===2 && typeof (link as CarrierLink).label==='string' && (link as CarrierLink).label.trim().length>0 && (link as CarrierLink).label.length<=120 && validHttpsUrl((link as CarrierLink).url)); }
+export function mergeCatalogRows(rows: CarrierCatalogRow[], agencyId: string) { const selected=new Map<string,CarrierCatalogRow>(); for(const row of rows) { if(row.agency_id===null && !selected.has(row.slug)) selected.set(row.slug,row); if(row.agency_id===agencyId) selected.set(row.slug,row); } return [...selected.values()].sort((a,b)=>a.name.localeCompare(b.name)); }
