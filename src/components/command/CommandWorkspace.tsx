@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CommandShell } from './CommandShell';
 import { DurableVoiceView } from './DurableVoiceView';
+import { SimulatedPowerDialer } from './SimulatedPowerDialer';
 import type { CommandViewProps } from './types';
 import { createDemoWorkspace } from '@/lib/command-crm/preview-fixtures';
 import { createEmptyCommandWorkspace, type AgentAvailability, type CommandCall, type CommandLead } from '@/lib/command-crm/types';
@@ -262,7 +263,7 @@ function MessagingPreviewView({ workspace, setWorkspace }: CommandViewProps) {
 }
 
 function DialerView(props: CommandViewProps) {
-  if (!props.demoEnabled) return <DurableVoiceView workspace={props.workspace} maxLanes={1} />;
+  if (!props.demoEnabled) return <SimulatedPowerDialer manual />;
   return <DialerPreviewView {...props} />;
 }
 
@@ -285,7 +286,7 @@ function DialerPreviewView({ workspace, setWorkspace }: CommandViewProps) {
 }
 
 function PowerDialerView(props: CommandViewProps) {
-  if (!props.demoEnabled) return <DurableVoiceView workspace={props.workspace} />;
+  if (!props.demoEnabled) return <SimulatedPowerDialer />;
   return <PowerDialerPreviewView {...props} />;
 }
 
