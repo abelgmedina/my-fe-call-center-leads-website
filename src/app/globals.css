@@ -49,6 +49,8 @@
   --success: #16a34a;
   --warning: #ca8a04;
   --danger: #dc2626;
+  --accent-cyan: #22d3ee;
+  --glow: rgba(59, 130, 246, 0.35);
 
   --status-available: rgba(37, 99, 235, 0.18);
   --status-break: rgba(245, 158, 11, 0.18);
@@ -89,6 +91,8 @@
   --success: #0f9d58;
   --warning: #d97706;
   --danger: #b91c1c;
+  --accent-cyan: #0891b2;
+  --glow: rgba(37, 99, 235, 0.24);
 
   --status-available: rgba(37, 99, 235, 0.08);
   --status-break: rgba(217, 119, 6, 0.18);
@@ -126,7 +130,7 @@ body {
   input,
   textarea,
   select {
-    background: #ffffff;
+    background: var(--surface-1);
     border: 1px solid var(--input-border);
     color: var(--text-primary);
     font-family: inherit;
@@ -137,10 +141,12 @@ body {
   select:focus-visible {
     outline: none;
     border-color: var(--primary);
-    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.2);
+    box-shadow: 0 0 0 4px var(--glow);
   }
 
   ::placeholder {
     color: var(--text-muted);
   }
 }
+
+::selection { background: color-mix(in srgb, var(--primary) 30%, transparent); color: var(--text-primary); }

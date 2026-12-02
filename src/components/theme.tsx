@@ -2,63 +2,72 @@
 
 import { useEffect, useState } from 'react';
 
-type Theme = 'light' | 'dark';
-const DEFAULT_THEME: Theme = 'dark';
+export type Theme = 'light' | 'dark';
+export const DEFAULT_THEME: Theme = 'dark';
+export const THEME_STORAGE_KEY = 'theme';
 
-function getInitialTheme(): Theme {
-  if (typeof window === 'undefined') return DEFAULT_THEME;
-  const stored = window.localStorage.getItem('theme');
+export function resolveTheme(stored: string | null | undefined, prefersDark = false): Theme {
   if (stored === 'light' || stored === 'dark') return stored;
-  return DEFAULT_THEME;
+  return prefersDark ? 'dark' : 'light';
+}
+
+function applyTheme(theme: Theme) {
+  document.documentElement.dataset.theme = theme;
 }
 
 export function useTheme() {
-  const [theme, setTheme] = useState<Theme>('dark');
+  const [theme, setTheme] = useState<Theme>(DEFAULT_THEME);
+  const [hasExplicitChoice, setHasExplicitChoice] = useState(true);
 
   useEffect(() => {
-    const t = getInitialTheme();
-    setTheme(t);
-    document.documentElement.dataset.theme = t;
+    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    setHasExplicitChoice(stored === 'light' || stored === 'dark');
+    const next = resolveTheme(stored, media.matches);
+    setTheme(next);
+    applyTheme(next);
   }, []);
+
+  useEffect(() => {
+    if (hasExplicitChoice) return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (event: MediaQueryListEvent) => {
+      const next: Theme = event.matches ? 'dark' : 'light';
+      setTheme(next);
+      applyTheme(next);
+    };
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, [hasExplicitChoice]);
 
   function toggle() {
     const next: Theme = theme === 'dark' ? 'light' : 'dark';
     setTheme(next);
-    window.localStorage.setItem('theme', next);
-    document.documentElement.dataset.theme = next;
+    setHasExplicitChoice(true);
+    window.localStorage.setItem(THEME_STORAGE_KEY, next);
+    applyTheme(next);
   }
 
   return { theme, toggle };
 }
 
-export function ThemeToggle({ className }: { className?: string }) {
-  const { theme, toggle } = useTheme();
-
-  return (
-    <button
-      type="button"
-      onClick={toggle}
-      className={
-        (className || '') +
-        ' inline-flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-xs font-semibold text-[var(--foreground)]/80 hover:border-[var(--border-strong)]'
-      }
-      aria-label="Toggle theme"
-    >
-      <span className="inline-block h-2 w-2 rounded-full" style={{ background: theme === 'dark' ? '#22c55e' : '#60a5fa' }} />
-      {theme === 'dark' ? 'Dark' : 'Light'}
-    </button>
-  );
+function SunIcon() {
+  return <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="4" /><path strokeLinecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" /></svg>;
 }
 
-// Script to set theme before React mounts (prevents flash)
+function MoonIcon() {
+  return <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path strokeLinecap="round" strokeLinejoin="round" d="M20.4 15.7A8.5 8.5 0 0 1 8.3 3.6 8.5 8.5 0 1 0 20.4 15.7Z" /></svg>;
+}
+
+export function ThemeToggle({ className }: { className?: string }) {
+  const { theme, toggle } = useTheme();
+  const isDark = theme === 'dark';
+  return <button type="button" onClick={toggle} className={(className || '') + ' inline-flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'} aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'} aria-pressed={isDark}>
+    {isDark ? <SunIcon /> : <MoonIcon />}<span>{isDark ? 'Light' : 'Dark'}</span>
+  </button>;
+}
+
 export function ThemeInitScript() {
-  const code = `(() => {
-    try {
-      const stored = localStorage.getItem('theme');
-      const t = (stored === 'light' || stored === 'dark') ? stored : '${DEFAULT_THEME}';
-      document.documentElement.dataset.theme = t;
-      if (!stored) localStorage.setItem('theme', t);
-    } catch (e) {}
-  })();`;
+  const code = "(() => { try { const stored = localStorage.getItem('theme'); const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches; const t = (stored === 'light' || stored === 'dark') ? stored : (prefersDark ? 'dark' : 'light'); document.documentElement.dataset.theme = t; } catch (e) {} })();";
   return <script dangerouslySetInnerHTML={{ __html: code }} />;
 }
