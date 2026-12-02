@@ -37,3 +37,8 @@ export function commandBlandWebhookEnabled(env: Env): boolean {
 export function commandBlandDialingEnabled(env: Env): boolean {
   return commandBlandWebhookEnabled(env) && Boolean(env.BLAND_API_KEY?.trim());
 }
+
+/** Live production CRM: Vercel Production with the explicit Command Supabase opt-in. */
+export function commandIsLiveProduction(env: Env): boolean {
+  return env.VERCEL_ENV === 'production' && commandSupabaseAuthEnabled(env);
+}

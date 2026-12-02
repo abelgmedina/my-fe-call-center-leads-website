@@ -35,6 +35,7 @@ const STORAGE_KEY = 'upline-command-preview-demo-v1';
 
 type WorkspaceProps = {
   view: CommandView;
+  liveMode?: boolean;
   displayName: string;
   role: string;
   demoEnabled: boolean;
@@ -143,7 +144,7 @@ function useCommandWorkspace(demoEnabled: boolean) {
   return { workspace, setWorkspace, reset, mutate, hydrated, error };
 }
 
-function HomeView({ workspace, setWorkspace, demoEnabled, displayName, mutate, liveData }: CommandViewProps) {
+function HomeView({ workspace, setWorkspace, demoEnabled, displayName, mutate, liveData, liveMode }: CommandViewProps) {
   const [presenceSaving, setPresenceSaving] = useState(false);
   const [presenceNotice, setPresenceNotice] = useState('');
   const metrics = policyMetrics(workspace.policies);
@@ -182,7 +183,7 @@ function HomeView({ workspace, setWorkspace, demoEnabled, displayName, mutate, l
 
   return <div className="space-y-5">
     <section className="flex flex-col gap-4 border-b border-[var(--border)] pb-5 xl:flex-row xl:items-end xl:justify-between">
-      <div><Kicker>Daily command view</Kicker><h1 className="mt-2 text-3xl font-semibold tracking-tight text-[var(--text-primary)]">Good morning, {displayName.split(' ')[0] || 'Agent'}.</h1><p className="mt-2 text-sm text-[var(--text-secondary)]">{liveData ? 'Secure Preview workspace · work the next right record.' : 'Independent Agent · Demo contract level · work the next right record.'}</p></div>
+      <div><Kicker>Daily command view</Kicker><h1 className="mt-2 text-3xl font-semibold tracking-tight text-[var(--text-primary)]">Good morning, {displayName.split(' ')[0] || 'Agent'}.</h1><p className="mt-2 text-sm text-[var(--text-secondary)]">{liveData ? (liveMode ? 'Upline Command · Live · work the next right record.' : 'Secure Preview workspace · work the next right record.') : 'Independent Agent · Demo contract level · work the next right record.'}</p></div>
       <div className="flex flex-wrap gap-2"><Badge tone={availabilityTone}>Agent {availability === 'OFF' ? 'Off' : availability[0] + availability.slice(1).toLowerCase()}</Badge><Badge tone={liveData ? 'green' : 'blue'}>{liveData ? 'Durable Preview records' : 'Illustrative preview'}</Badge></div>
     </section>
 
@@ -391,16 +392,16 @@ function Empty({ label }: { label: string }) {
   return <div className="p-6 text-center text-xs text-[var(--text-muted)]">{label}</div>;
 }
 
-function PreviewUnavailable() {
-  return <div className="mx-auto max-w-xl py-16 text-center"><Kicker>Secure Preview access required</Kicker><h1 className="mt-3 text-2xl font-semibold text-[var(--text-primary)]">No CRM records are loaded here.</h1><p className="mt-3 text-sm leading-6 text-[var(--text-secondary)]">This route will not fall back to browser fixtures, Sheets, SQLite, GitHub, Twilio, or production data. Bind the isolated Preview Supabase project and provision this account before using live Command records.</p></div>;
+function PreviewUnavailable({ liveMode = false }: { liveMode?: boolean }) {
+  return <div className="mx-auto max-w-xl py-16 text-center"><Kicker>{liveMode ? 'Command access required' : 'Secure Preview access required'}</Kicker><h1 className="mt-3 text-2xl font-semibold text-[var(--text-primary)]">No CRM records are loaded here.</h1><p className="mt-3 text-sm leading-6 text-[var(--text-secondary)]">This route will not fall back to browser fixtures, Sheets, SQLite, GitHub, Twilio, or production data. Bind the isolated Preview Supabase project and provision this account before using live Command records.</p></div>;
 }
 
-export default function CommandWorkspace({ view, displayName, role, demoEnabled, isOwner, blandWebhookConfigured, blandDialingConfigured }: WorkspaceProps) {
+export default function CommandWorkspace({ view, displayName, role, demoEnabled, isOwner, blandWebhookConfigured, blandDialingConfigured, liveMode = false }: WorkspaceProps) {
   const { workspace, setWorkspace, reset, mutate, hydrated, error } = useCommandWorkspace(demoEnabled);
-  const props: CommandViewProps = { workspace, setWorkspace, demoEnabled, isOwner, displayName, liveData: !demoEnabled, mutate, blandWebhookConfigured, blandDialingConfigured };
+  const props: CommandViewProps = { workspace, setWorkspace, demoEnabled, isOwner, displayName, liveData: !demoEnabled, liveMode, mutate, blandWebhookConfigured, blandDialingConfigured };
   const content = useMemo(() => {
     if (!hydrated) return <div className="py-16 text-center text-sm text-[var(--text-secondary)]">Loading secure Command data…</div>;
-    if (!demoEnabled && error) return <PreviewUnavailable />;
+    if (!demoEnabled && error) return <PreviewUnavailable liveMode={liveMode} />;
     switch (view) {
       case 'home': return <HomeView {...props} />;
       case 'leads': return <LeadsView {...props} />;
@@ -426,12 +427,12 @@ export default function CommandWorkspace({ view, displayName, role, demoEnabled,
       case 'system-health': return <SystemHealthView {...props} />;
       case 'settings': return <SettingsView {...props} />;
       case 'messaging-setup': return <MessagingSetupView {...props} />;
-      default: return <PreviewUnavailable />;
+      default: return <PreviewUnavailable liveMode={liveMode} />;
     }
   // `props` intentionally expands a stable render surface for a local preview store.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [demoEnabled, view, workspace, displayName, isOwner, hydrated, error, mutate]);
-  return <CommandShell view={view} displayName={displayName} role={role} demoEnabled={demoEnabled} onResetDemo={reset}>{content}</CommandShell>;
+  return <CommandShell view={view} displayName={displayName} role={role} demoEnabled={demoEnabled} liveMode={liveMode} onResetDemo={reset}>{content}</CommandShell>;
 }
 
 function MessagingSetupView(props: CommandViewProps) {

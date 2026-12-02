@@ -3,6 +3,7 @@ import CommandWorkspace from '@/components/command/CommandWorkspace';
 import { getSession, requireAgent, requirePortalAccount } from '@/lib/auth';
 import { getCommandIdentity } from '@/lib/command-crm/auth';
 import { hasBlandDialingPreviewConfig, hasBlandWebhookPreviewConfig, hasCommandSupabaseAuth } from '@/lib/command-crm/config';
+import { commandIsLiveProduction } from '@/lib/command-crm/command-env';
 import type { CommandView } from '@/lib/command-routes';
 import { isPreviewDemoMode } from '@/lib/preview-demo';
 
@@ -23,12 +24,12 @@ export default async function CommandRoutePage({ view }: { view: CommandView }) 
     } catch {
       // Configuration and provision failures are intentionally shown as a
       // controlled unavailable state, never as a fallback to legacy auth.
-      return <CommandWorkspace view={view} displayName="Command access setup required" role="Restricted" demoEnabled={false} isOwner={false} blandWebhookConfigured={false} blandDialingConfigured={false} />;
+      return <CommandWorkspace view={view} displayName="Command access setup required" role="Restricted" demoEnabled={false} liveMode={commandIsLiveProduction(process.env)} isOwner={false} blandWebhookConfigured={false} blandDialingConfigured={false} />;
     }
     // Keep redirect outside the try/catch: Next implements redirect by
     // throwing, and catching it would accidentally render a protected page.
     if (!identity) redirect(`/agent/login?returnTo=${encodeURIComponent(returnTo)}`);
-    return <CommandWorkspace view={view} displayName={identity.displayName} role={identity.role} demoEnabled={false} isOwner={identity.role === 'owner'} blandWebhookConfigured={hasBlandWebhookPreviewConfig()} blandDialingConfigured={hasBlandDialingPreviewConfig()} />;
+    return <CommandWorkspace view={view} displayName={identity.displayName} role={identity.role} demoEnabled={false} liveMode={commandIsLiveProduction(process.env)} isOwner={identity.role === 'owner'} blandWebhookConfigured={hasBlandWebhookPreviewConfig()} blandDialingConfigured={hasBlandDialingPreviewConfig()} />;
   }
 
   const session = await getSession();

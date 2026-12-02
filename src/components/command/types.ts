@@ -9,6 +9,8 @@ export type CommandViewProps = {
   isOwner: boolean;
   displayName: string;
   liveData: boolean;
+  /** Production CRM (VERCEL_ENV=production + explicit opt-in); Preview wording otherwise. */
+  liveMode?: boolean;
   mutate: (mutation: CommandMutation) => Promise<void>;
   blandWebhookConfigured?: boolean;
   blandDialingConfigured?: boolean;
