@@ -61,6 +61,12 @@
   --input-border: rgba(255, 255, 255, 0.25);
   --header-bg: rgba(2, 6, 23, 0.55);
   --header-shadow: 0 32px 70px rgba(0, 0, 0, 0.55);
+  /* Accent controls and chips (Agent Portal): same look as before in dark. */
+  --accent-text: #a5f3fc;
+  --accent-text-strong: #cffafe;
+  --accent-fill: rgba(59, 130, 246, 0.2);
+  --accent-line: rgba(34, 211, 238, 0.35);
+  --warning-text: #fde68a;
 }
 
 :root[data-theme="light"] {
@@ -103,6 +109,12 @@
   --input-border: rgba(15, 23, 42, 0.25);
   --header-bg: linear-gradient(125deg, #d7e4ff 0%, #e9efff 60%, #eef5ff 100%);
   --header-shadow: 0 30px 60px rgba(15, 23, 42, 0.16);
+  /* Light mode: AA-contrast accent text on white/tinted surfaces. */
+  --accent-text: #0e7490;
+  --accent-text-strong: #ffffff;
+  --accent-fill: #2563eb;
+  --accent-line: rgba(14, 116, 144, 0.5);
+  --warning-text: #b45309;
 }
 
 body {
