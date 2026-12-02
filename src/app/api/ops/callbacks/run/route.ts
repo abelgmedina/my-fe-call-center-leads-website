@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { sheetsJson } from '@/lib/hosted-sheets';
 import { db, getAgentStatus } from '@/lib/db';
 import { getTwilioClient } from '@/lib/twilio';
+import { LIVE_DIALING_DISABLED, twilioCallerId, twilioLiveDialingEnabled } from '@/lib/command-crm/twilio-status';
 import { tzForState, localParts, bucketForHour } from '@/lib/timezones';
 import { requireOpsAccess } from '@/lib/ops-access';
 import { withApiErrorHandling } from '@/lib/api-errors';
@@ -126,9 +127,11 @@ async function runCallbacks(req: Request) {
 
   if (due.length === 0) return NextResponse.json({ ok: true, didDial: false, reason: 'no due callbacks' });
 
-  const from = process.env.TWILIO_SMS_FROM;
+  // Outbound calls are placed only when every live-dialing switch is on.
+  if (!twilioLiveDialingEnabled()) return NextResponse.json(LIVE_DIALING_DISABLED, { status: 403 });
+  const from = twilioCallerId();
   const base = (process.env.PUBLIC_BASE_URL || '').replace(/\/$/, '');
-  if (!from) return NextResponse.json({ error: 'TWILIO_SMS_FROM missing' }, { status: 500 });
+  if (!from) return NextResponse.json({ error: 'TWILIO_CALLER_ID missing' }, { status: 500 });
   if (!base) return NextResponse.json({ error: 'PUBLIC_BASE_URL missing' }, { status: 500 });
 
   const voiceUrl = `${base}/api/twilio/voice/outbound`;

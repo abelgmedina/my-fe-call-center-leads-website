@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getTwilioClient } from '@/lib/twilio';
+import { LIVE_DIALING_DISABLED, twilioCallerId, twilioLiveDialingEnabled } from '@/lib/command-crm/twilio-status';
 import { db } from '@/lib/db';
 import { requireOpsAccess } from '@/lib/ops-access';
 
@@ -119,9 +120,11 @@ export async function POST(req: Request) {
     }
   }
 
-  const from = process.env.TWILIO_SMS_FROM;
+  // Outbound calls are placed only when every live-dialing switch is on.
+  if (!twilioLiveDialingEnabled()) return NextResponse.json(LIVE_DIALING_DISABLED, { status: 403 });
+  const from = twilioCallerId();
   const base = (process.env.PUBLIC_BASE_URL || '').replace(/\/$/, '');
-  if (!from) return NextResponse.json({ error: 'TWILIO_SMS_FROM missing' }, { status: 500 });
+  if (!from) return NextResponse.json({ error: 'TWILIO_CALLER_ID missing' }, { status: 500 });
   if (!base) return NextResponse.json({ error: 'PUBLIC_BASE_URL missing' }, { status: 500 });
 
   const url = `${base}/api/twilio/voice/outbound`;

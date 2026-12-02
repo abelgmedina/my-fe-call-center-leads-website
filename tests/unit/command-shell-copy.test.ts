@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { commandShellCopy, commandShellMode, COMMAND_DIALER_VIEWS, LIVE_PRACTICE_NOTE } from '../../src/lib/command-crm/shell-copy';
+import { commandShellCopy, commandShellMode, COMMAND_DIALER_VIEWS, LIVE_PRACTICE_NOTE, TWILIO_CONNECTED_DIALING_OFF, TWILIO_CONNECTED_DIALING_ON } from '../../src/lib/command-crm/shell-copy';
 import { commandIsLiveProduction } from '../../src/lib/command-crm/command-env';
 
 const supa = { NEXT_PUBLIC_SUPABASE_URL: 'https://example.supabase.co', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'anon-test', UPLINE_COMMAND_SUPABASE_ENABLED: 'true' };
@@ -38,4 +38,21 @@ test('live wording never mentions Preview; practice note only on dialer pages', 
     assert.equal(copy.practiceNote, COMMAND_DIALER_VIEWS.includes(view) ? LIVE_PRACTICE_NOTE : null);
   }
   assert.match(LIVE_PRACTICE_NOTE, /TWILIO/);
+});
+
+test('live dialer pages show the Twilio status instead of the practice note once Twilio is configured', () => {
+  const off = { configured: true, liveDialing: false };
+  for (const view of ['home', 'leads', 'agent-portal', 'system-health', ...COMMAND_DIALER_VIEWS]) {
+    const dialer = COMMAND_DIALER_VIEWS.includes(view);
+    const copy = commandShellCopy('live', view, off);
+    assert.equal(copy.practiceNote, null);
+    assert.equal(copy.twilioNote, dialer ? TWILIO_CONNECTED_DIALING_OFF : null);
+    assert.doesNotMatch(copy.badge + copy.banner + copy.notice + (copy.twilioNote || ''), /preview/i);
+  }
+  assert.equal(commandShellCopy('live', 'power-dialer', { configured: true, liveDialing: true }).twilioNote, TWILIO_CONNECTED_DIALING_ON);
+  assert.equal(commandShellCopy('live', 'power-dialer', { configured: false, liveDialing: false }).twilioNote, null);
+  assert.equal(commandShellCopy('live', 'power-dialer', { configured: false, liveDialing: false }).practiceNote, LIVE_PRACTICE_NOTE);
+  // Preview and demo never show a Twilio status.
+  assert.equal(commandShellCopy('preview', 'power-dialer', off).twilioNote, null);
+  assert.equal(commandShellCopy('demo', 'power-dialer', off).twilioNote, null);
 });

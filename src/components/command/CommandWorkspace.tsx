@@ -15,6 +15,7 @@ import type { CommandMutation } from '@/lib/command-crm/repository';
 import { callbacksDueToday, policyMetrics, queuedCalls } from '@/lib/command-crm/metrics';
 import { callIsTransfer, maskPhone, powerDialerStats, type CommandCallIntelligence } from '@/lib/command-crm/power-dialer';
 import { LeadsView, LogSaleView, SmartQuoterView } from './LeadQuoterViews';
+import type { CommandTwilioStatus } from '@/lib/command-crm/twilio-status';
 import {
   AgencyControlView,
   AgentApprovalsView,
@@ -36,6 +37,7 @@ const STORAGE_KEY = 'upline-command-preview-demo-v1';
 type WorkspaceProps = {
   view: CommandView;
   liveMode?: boolean;
+  twilioStatus?: CommandTwilioStatus;
   displayName: string;
   role: string;
   demoEnabled: boolean;
@@ -207,8 +209,8 @@ function MetricTile({ label, value, href }: { label: string; value: string; href
   return <Link href={href} className="rounded-md border border-[var(--border)] bg-[var(--surface-2)] p-3 transition hover:border-blue-400/30"><p className="text-[9px] font-black uppercase tracking-[0.12em] text-[var(--text-muted)]">{label}</p><p className="mt-2 text-xl font-semibold text-[var(--text-primary)]">{value}</p></Link>;
 }
 
-function ProviderGatedView({ label, title, detail, calls = [], liveMode = false }: { label: string; title: string; detail: string; calls?: CommandCall[]; liveMode?: boolean }) {
-  return <div className="space-y-5"><section className="flex flex-col gap-3 border-b border-[var(--border)] pb-5"><Kicker>{label}</Kicker><div><h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">{title}</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--text-secondary)]">{detail}</p></div><Badge tone="amber">Provider action locked</Badge></section><Card className="border-amber-400/20 bg-amber-500/[0.045] p-5"><p className="text-sm font-semibold text-amber-100">{liveMode ? 'The CRM is live. Calling and texting turn on once Twilio is connected.' : 'The durable Preview CRM is connected, but provider activity is not.'}</p><p className="mt-2 max-w-3xl text-sm leading-6 text-amber-100/75">No message is sent, no number is called, and no provider configuration is changed from this screen. Enabling the next step requires the controlled provider setup and Abel’s explicit approval.</p></Card>{calls.length ? <Card className="overflow-hidden"><div className="border-b border-[var(--border)] px-5 py-4"><Kicker>Durable call history</Kicker><h2 className="mt-1 text-lg font-semibold">Recorded workflow state</h2></div><div className="divide-y divide-[var(--border)]">{calls.slice(0, 12).map((call) => <div key={call.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm"><span className="font-semibold text-[var(--text-primary)]">{call.leadName}</span><span className="text-[var(--text-muted)]">{call.direction} · {call.disposition}</span><span className="ml-auto text-xs text-[var(--text-muted)]">{call.at}</span></div>)}</div></Card> : null}</div>;
+function ProviderGatedView({ label, title, detail, calls = [], liveMode = false, twilioConfigured = false }: { label: string; title: string; detail: string; calls?: CommandCall[]; liveMode?: boolean; twilioConfigured?: boolean }) {
+  return <div className="space-y-5"><section className="flex flex-col gap-3 border-b border-[var(--border)] pb-5"><Kicker>{label}</Kicker><div><h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">{title}</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--text-secondary)]">{detail}</p></div><Badge tone="amber">Provider action locked</Badge></section><Card className="border-amber-400/20 bg-amber-500/[0.045] p-5"><p className="text-sm font-semibold text-amber-100">{liveMode ? (twilioConfigured ? 'The CRM is live and Twilio is connected. Live dialing and texting stay off until they are switched on.' : 'The CRM is live. Calling and texting turn on once Twilio is connected.') : 'The durable Preview CRM is connected, but provider activity is not.'}</p><p className="mt-2 max-w-3xl text-sm leading-6 text-amber-100/75">No message is sent, no number is called, and no provider configuration is changed from this screen. Enabling the next step requires the controlled provider setup and Abel’s explicit approval.</p></Card>{calls.length ? <Card className="overflow-hidden"><div className="border-b border-[var(--border)] px-5 py-4"><Kicker>Durable call history</Kicker><h2 className="mt-1 text-lg font-semibold">Recorded workflow state</h2></div><div className="divide-y divide-[var(--border)]">{calls.slice(0, 12).map((call) => <div key={call.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm"><span className="font-semibold text-[var(--text-primary)]">{call.leadName}</span><span className="text-[var(--text-muted)]">{call.direction} · {call.disposition}</span><span className="ml-auto text-xs text-[var(--text-muted)]">{call.at}</span></div>)}</div></Card> : null}</div>;
 }
 
 function MessagingView(props: CommandViewProps) {
@@ -396,9 +398,9 @@ function PreviewUnavailable({ liveMode = false }: { liveMode?: boolean }) {
   return <div className="mx-auto max-w-xl py-16 text-center"><Kicker>{liveMode ? 'Command access required' : 'Secure Preview access required'}</Kicker><h1 className="mt-3 text-2xl font-semibold text-[var(--text-primary)]">No CRM records are loaded here.</h1><p className="mt-3 text-sm leading-6 text-[var(--text-secondary)]">This route will not fall back to browser fixtures, Sheets, SQLite, GitHub, Twilio, or production data. Bind the isolated Preview Supabase project and provision this account before using live Command records.</p></div>;
 }
 
-export default function CommandWorkspace({ view, displayName, role, demoEnabled, isOwner, blandWebhookConfigured, blandDialingConfigured, liveMode = false }: WorkspaceProps) {
+export default function CommandWorkspace({ view, displayName, role, demoEnabled, isOwner, blandWebhookConfigured, blandDialingConfigured, liveMode = false, twilioStatus }: WorkspaceProps) {
   const { workspace, setWorkspace, reset, mutate, hydrated, error } = useCommandWorkspace(demoEnabled);
-  const props: CommandViewProps = { workspace, setWorkspace, demoEnabled, isOwner, displayName, liveData: !demoEnabled, liveMode, mutate, blandWebhookConfigured, blandDialingConfigured };
+  const props: CommandViewProps = { workspace, setWorkspace, demoEnabled, isOwner, displayName, liveData: !demoEnabled, liveMode, twilioStatus, mutate, blandWebhookConfigured, blandDialingConfigured };
   const content = useMemo(() => {
     if (!hydrated) return <div className="py-16 text-center text-sm text-[var(--text-secondary)]">Loading secure Command data…</div>;
     if (!demoEnabled && error) return <PreviewUnavailable liveMode={liveMode} />;
@@ -432,11 +434,11 @@ export default function CommandWorkspace({ view, displayName, role, demoEnabled,
   // `props` intentionally expands a stable render surface for a local preview store.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [demoEnabled, view, workspace, displayName, isOwner, hydrated, error, mutate]);
-  return <CommandShell view={view} displayName={displayName} role={role} demoEnabled={demoEnabled} liveMode={liveMode} onResetDemo={reset}>{content}</CommandShell>;
+  return <CommandShell view={view} displayName={displayName} role={role} demoEnabled={demoEnabled} liveMode={liveMode} twilioStatus={twilioStatus} onResetDemo={reset}>{content}</CommandShell>;
 }
 
 function MessagingSetupView(props: CommandViewProps) {
-  if (!props.demoEnabled) return <ProviderGatedView liveMode={props.liveMode} label="Messaging Setup" title="Provider setup is owner-gated" detail="Sender identities, templates, and delivery controls are not stored in browser state. This Preview does not expose provider credentials or permit delivery." />;
+  if (!props.demoEnabled) return <ProviderGatedView liveMode={props.liveMode} twilioConfigured={Boolean(props.twilioStatus?.configured)} label="Messaging Setup" title="Provider setup is owner-gated" detail="Sender identities, templates, and delivery controls are not stored in browser state. This Preview does not expose provider credentials or permit delivery." />;
   return <MessagingSetupPreviewView {...props} />;
 }
 

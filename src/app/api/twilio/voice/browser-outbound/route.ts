@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import twilio from 'twilio';
-import { parseVerifiedTwilioWebhook, publicBaseUrl, requireEnv } from '@/lib/twilio';
+import { parseVerifiedTwilioWebhook, publicBaseUrl } from '@/lib/twilio';
+import { twilioCallerId, twilioLiveDialingEnabled } from '@/lib/command-crm/twilio-status';
 
 export const runtime = 'nodejs';
 
@@ -20,13 +21,24 @@ export async function POST(req: Request) {
   const toRaw = String(form.get('To') ?? '').trim();
 
   const vr = new twilio.twiml.VoiceResponse();
+  // Defense in depth: tokens are only issued with live dialing on, but never dial while it is off.
+  if (!twilioLiveDialingEnabled()) {
+    vr.say('Live dialing is disabled.');
+    vr.hangup();
+    return xml(vr);
+  }
   if (!toRaw) {
     vr.say('Missing destination number.');
     vr.hangup();
     return xml(vr);
   }
 
-  const callerId = requireEnv('TWILIO_SMS_FROM');
+  const callerId = twilioCallerId();
+  if (!callerId) {
+    vr.say('Caller ID is not configured.');
+    vr.hangup();
+    return xml(vr);
+  }
   vr.say({ voice: 'alice' }, 'Connecting your call.');
 
   const dial = vr.dial({
