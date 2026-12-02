@@ -88,6 +88,11 @@ test('the dashboard remains authenticated and loads fictional Preview data', asy
   assert.match(body, /Command Center/);
   assert.match(body, /PREVIEW DEMO DATA.*FICTIONAL/);
   assert.match(body, /Preview QA/);
+  assert.match(body, /Month AP leaders/);
+  assert.match(body, /Latest team direction/);
+  const sidebar = body.slice(body.indexOf('<aside'), body.indexOf('</aside>'));
+  assert.doesNotMatch(sidebar, /Leaderboard/);
+  assert.doesNotMatch(sidebar, /Announcements/);
 });
 
 test('every direct Command Center route renders in the isolated Preview workspace', async () => {

@@ -80,7 +80,7 @@ function timestamp() {
 
 function useCommandWorkspace(demoEnabled: boolean) {
   const [workspace, setWorkspace] = useState(() => demoEnabled ? createDemoWorkspace() : createEmptyCommandWorkspace());
-  const [hydrated, setHydrated] = useState(false);
+  const [hydrated, setHydrated] = useState(demoEnabled);
   const [error, setError] = useState('');
 
   const refresh = useCallback(async () => {
@@ -152,14 +152,12 @@ function HomeView({ workspace, setWorkspace, demoEnabled, displayName, mutate, l
   const inbound = queuedCalls(workspace.calls, 'Inbound').length;
   const callbacks = callbacksDueToday(workspace.leads);
   const available = workspace.agents.filter((agent) => agent.availability === 'AVAILABLE').length;
-  const pinned = workspace.announcements.filter((announcement) => announcement.pinned).slice(0, 2);
+  const announcements = [...workspace.announcements].sort((left, right) => Number(right.pinned) - Number(left.pinned)).slice(0, 3);
+  const leaderboard = [...workspace.agents].sort((left, right) => right.monthAP - left.monthAP).slice(0, 4);
   const recentPolicies = [...workspace.policies].sort((a, b) => b.draftDate.localeCompare(a.draftDate)).slice(0, 4);
   const kpis = [
     ['Active AP', money(activeAP), 'green'], ['This Month AP', money(thisMonthAP), 'blue'], ['Active Policies', String(metrics.activePolicies), 'blue'], ['Active Clients', String(activeClients), 'slate'], ['Open Recruits', String(openRecruits), 'amber'], ['Lapse Risk', String(lapseRisk), lapseRisk ? 'blue' : 'green'],
   ] as const;
-  const quickAccess = [
-    ['Smart Quoter', '/quoter', liveData ? 'Save manual quote preparation to a lead' : 'Run an illustrative FEX or Term estimate'], ['Log a Sale', '/log-a-sale', liveData ? 'Log a verified policy record' : 'Create a local demo policy'], ['Book of Business', '/book-of-business', 'Review policy totals and risk'], ['Recruiting', '/recruiting', 'Move candidates through the pipeline'], ['Leaderboard', '/leaderboard', liveData ? 'Review durable activity metrics' : 'Review demo activity metrics'], ['Resources', '/resources', liveData ? 'Open the approved library' : 'Open the preview library'],
-  ];
   const availability = workspace.availability;
   const availabilityTone = availability === 'AVAILABLE' ? 'green' : availability === 'BREAK' ? 'amber' : 'slate';
 
@@ -191,9 +189,9 @@ function HomeView({ workspace, setWorkspace, demoEnabled, displayName, mutate, l
       {kpis.map(([label, value, tone]) => <Card key={label} className="p-4"><Kicker tone={tone}>{label}</Kicker><p className="mt-3 text-2xl font-semibold tracking-tight text-[var(--text-primary)]">{value}</p><p className="mt-1 text-[11px] text-[var(--text-muted)]">{liveData ? 'Durable record calculation' : 'Preview calculation'}</p></Card>)}
     </section>
 
-    <section className="grid gap-5 xl:grid-cols-[1.5fr_0.9fr]">
-      <Card className="p-5"><div className="flex items-center justify-between"><div><Kicker>Quick access</Kicker><h2 className="mt-2 text-lg font-semibold">Start where the work is</h2></div><Badge tone="slate">6 workflows</Badge></div><div className="mt-5 grid gap-2 md:grid-cols-2 xl:grid-cols-3">{quickAccess.map(([label, href, detail]) => <Link key={label} href={href} className="group rounded-md border border-[var(--border)] bg-[var(--surface-2)] p-3 transition hover:border-blue-400/35 hover:bg-blue-500/[0.06]"><p className="text-sm font-semibold text-[var(--text-primary)] group-hover:text-blue-100">{label} <span className="ml-1 text-blue-300">→</span></p><p className="mt-1 text-[11px] leading-4 text-[var(--text-muted)]">{detail}</p></Link>)}</div></Card>
-      <Card className="p-5"><div className="flex items-start justify-between gap-3"><div><Kicker>Team announcements</Kicker><h2 className="mt-2 text-lg font-semibold">Pinned direction</h2></div><Link href="/announcements" className="text-xs font-semibold text-blue-200 hover:text-[var(--text-primary)]">View all →</Link></div><div className="mt-4 space-y-3">{pinned.map((announcement) => <div key={announcement.id} className="border-l-2 border-blue-400/70 pl-3"><p className="text-xs font-semibold text-[var(--text-primary)]">{announcement.title}</p><p className="mt-1 text-[11px] leading-4 text-[var(--text-muted)]">{announcement.body}</p></div>)}</div></Card>
+    <section className="grid gap-5 xl:grid-cols-[1.05fr_0.95fr]">
+      <Card className="p-5"><div className="flex items-start justify-between gap-3"><div><Kicker>Leaderboard</Kicker><h2 className="mt-2 text-lg font-semibold">Month AP leaders</h2></div><Link href="/leaderboard" className="text-xs font-semibold text-blue-200 hover:text-[var(--text-primary)]">View all →</Link></div><div className="mt-4 space-y-2">{leaderboard.map((agent, index) => <div key={agent.id} className="flex items-center gap-3 rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2"><span className="w-5 text-xs font-black text-blue-300">#{index + 1}</span><span className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--text-primary)]">{agent.name}</span><span className="text-xs font-semibold text-[var(--text-secondary)]">{money(agent.monthAP)}</span></div>)}{!leaderboard.length ? <p className="rounded-md border border-dashed border-[var(--border)] p-3 text-xs text-[var(--text-muted)]">No leaderboard activity is available yet.</p> : null}</div></Card>
+      <Card className="p-5"><div className="flex items-start justify-between gap-3"><div><Kicker>Announcements</Kicker><h2 className="mt-2 text-lg font-semibold">Latest team direction</h2></div><Link href="/announcements" className="text-xs font-semibold text-blue-200 hover:text-[var(--text-primary)]">View all →</Link></div><div className="mt-4 space-y-3">{announcements.map((announcement) => <div key={announcement.id} className="border-l-2 border-blue-400/70 pl-3"><div className="flex items-center gap-2">{announcement.pinned ? <Badge tone="blue">Pinned</Badge> : null}<span className="text-[10px] text-[var(--text-muted)]">{announcement.createdAt}</span></div><p className="mt-1 text-xs font-semibold text-[var(--text-primary)]">{announcement.title}</p><p className="mt-1 text-[11px] leading-4 text-[var(--text-muted)]">{announcement.body}</p></div>)}{!announcements.length ? <p className="rounded-md border border-dashed border-[var(--border)] p-3 text-xs text-[var(--text-muted)]">No announcements are visible to you yet.</p> : null}</div></Card>
     </section>
 
     <section className="grid gap-5 xl:grid-cols-[1.2fr_0.8fr]">

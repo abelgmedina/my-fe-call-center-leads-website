@@ -1,52 +1,23 @@
 export const COMMAND_VIEWS = [
-  'home',
-  'quoter',
-  'recruiting',
-  'leads',
-  'messaging',
-  'dialer',
-  'power-dialer',
-  'ai-power-dialer',
-  'messaging-setup',
-  'leaderboard',
-  'announcements',
-  'resources',
-  'inbound-calls',
-  'ai-upline',
-  'book-of-business',
-  'agency-control',
-  'agent-approvals',
-  'agents',
-  'lead-catalog',
-  'call-queue',
-  'system-health',
-  'settings',
-  'log-a-sale',
+  'home', 'quoter', 'recruiting', 'leads', 'messaging', 'dialer', 'power-dialer', 'ai-power-dialer', 'messaging-setup', 'leaderboard', 'announcements', 'resources', 'inbound-calls', 'ai-upline', 'book-of-business', 'agency-control', 'agent-approvals', 'agents', 'lead-catalog', 'call-queue', 'system-health', 'settings', 'log-a-sale',
 ] as const;
 
 export type CommandView = (typeof COMMAND_VIEWS)[number];
+export type CommandNavItem = { label: string; href: string; view: CommandView; icon: string };
 
-export type CommandNavItem = {
-  label: string;
-  href: string;
-  view: CommandView;
-  icon: string;
-};
 export const FRONT_NAV: CommandNavItem[] = [
   { label: 'Home', href: '/dashboard', view: 'home', icon: '⌂' },
-  { label: 'Smart Quoter', href: '/quoter', view: 'quoter', icon: '◈' },
-  { label: 'Recruiting', href: '/recruiting', view: 'recruiting', icon: '♙' },
+  { label: 'AI Upline', href: '/ai', view: 'ai-upline', icon: '✦' },
   { label: 'Leads', href: '/leads', view: 'leads', icon: '◎' },
-  { label: 'Messaging', href: '/messaging', view: 'messaging', icon: '◌' },
   { label: 'Dialer', href: '/dialer', view: 'dialer', icon: '◒' },
   { label: 'Power Dialer', href: '/power-dialer', view: 'power-dialer', icon: 'Ⅲ' },
   { label: 'AI Power Dialer', href: '/ai-power-dialer', view: 'ai-power-dialer', icon: '✦' },
-  { label: 'Messaging Setup', href: '/messaging-setup', view: 'messaging-setup', icon: '⚙' },
-  { label: 'Leaderboard', href: '/leaderboard', view: 'leaderboard', icon: '⌁' },
-  { label: 'Announcements', href: '/announcements', view: 'announcements', icon: '◆' },
-  { label: 'Resources', href: '/resources', view: 'resources', icon: '▤' },
   { label: 'Inbound Calls', href: '/inbound-calls', view: 'inbound-calls', icon: '↙' },
-  { label: 'AI Upline', href: '/ai', view: 'ai-upline', icon: '✦' },
+  { label: 'Smart Quoter', href: '/quoter', view: 'quoter', icon: '◈' },
+  { label: 'Recruiting', href: '/recruiting', view: 'recruiting', icon: '♙' },
+  { label: 'Messaging', href: '/messaging', view: 'messaging', icon: '◌' },
+  { label: 'Messaging Setup', href: '/messaging-setup', view: 'messaging-setup', icon: '⚙' },
+  { label: 'Resources', href: '/resources', view: 'resources', icon: '▤' },
 ];
 
 export const BACK_NAV: CommandNavItem[] = [
