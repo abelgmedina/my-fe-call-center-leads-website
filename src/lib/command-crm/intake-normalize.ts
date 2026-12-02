@@ -104,7 +104,7 @@ function read(map: Map<string, unknown>, aliases: readonly string[]) {
   return undefined;
 }
 
-function normalizePhone(value: unknown) {
+export function normalizeCommandPhone(value: unknown) {
   const raw = safeText(value, 48, 'PHONE');
   if (!raw) throw new CommandIntakeValidationError('MISSING_PHONE');
   if (/[a-z]/i.test(raw)) throw new CommandIntakeValidationError('INVALID_PHONE');
@@ -173,7 +173,7 @@ export function normalizeCommandLead(payload: unknown, source: CommandIntakeSour
   const lastName = explicitLast || pieces.slice(1).join(' ') || null;
   if (!firstName && !lastName) throw new CommandIntakeValidationError('MISSING_NAME');
 
-  const phoneE164 = normalizePhone(read(fields, ALIASES.phone));
+  const phoneE164 = normalizeCommandPhone(read(fields, ALIASES.phone));
   const email = normalizeEmail(read(fields, ALIASES.email));
   const sourceCreatedAt = normalizeTimestamp(read(fields, ALIASES.timestamp));
   const age = boundedNumber(read(fields, ALIASES.age), 0, 120, 'AGE');
