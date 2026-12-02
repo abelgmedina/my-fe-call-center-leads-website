@@ -151,7 +151,7 @@ function HomeView({ workspace, setWorkspace, demoEnabled, displayName, mutate, l
   const pinned = workspace.announcements.filter((announcement) => announcement.pinned).slice(0, 2);
   const recentPolicies = [...workspace.policies].sort((a, b) => b.draftDate.localeCompare(a.draftDate)).slice(0, 4);
   const kpis = [
-    ['Active AP', money(activeAP), 'green'], ['This Month AP', money(thisMonthAP), 'red'], ['Active Policies', String(metrics.activePolicies), 'blue'], ['Active Clients', String(activeClients), 'slate'], ['Open Recruits', String(openRecruits), 'amber'], ['Lapse Risk', String(lapseRisk), lapseRisk ? 'red' : 'green'],
+    ['Active AP', money(activeAP), 'green'], ['This Month AP', money(thisMonthAP), 'blue'], ['Active Policies', String(metrics.activePolicies), 'blue'], ['Active Clients', String(activeClients), 'slate'], ['Open Recruits', String(openRecruits), 'amber'], ['Lapse Risk', String(lapseRisk), lapseRisk ? 'blue' : 'green'],
   ] as const;
   const quickAccess = [
     ['Smart Quoter', '/quoter', liveData ? 'Save manual quote preparation to a lead' : 'Run an illustrative FEX or Term estimate'], ['Log a Sale', '/log-a-sale', liveData ? 'Log a verified policy record' : 'Create a local demo policy'], ['Book of Business', '/book-of-business', 'Review policy totals and risk'], ['Recruiting', '/recruiting', 'Move candidates through the pipeline'], ['Leaderboard', '/leaderboard', liveData ? 'Review durable activity metrics' : 'Review demo activity metrics'], ['Resources', '/resources', liveData ? 'Open the approved library' : 'Open the preview library'],
