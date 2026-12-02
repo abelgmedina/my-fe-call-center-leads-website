@@ -98,6 +98,7 @@ test('every direct Command Center route renders in the isolated Preview workspac
     ['/messaging', 'Messaging'],
     ['/dialer', 'Dialer'],
     ['/power-dialer', 'Power Dialer'],
+    ['/ai-power-dialer', 'AI Power Dialer'],
     ['/messaging-setup', 'Messaging Setup'],
     ['/leaderboard', 'Leaderboard'],
     ['/announcements', 'Announcements'],

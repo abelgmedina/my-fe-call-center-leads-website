@@ -6,6 +6,7 @@ export const COMMAND_VIEWS = [
   'messaging',
   'dialer',
   'power-dialer',
+  'ai-power-dialer',
   'messaging-setup',
   'leaderboard',
   'announcements',
@@ -39,6 +40,7 @@ export const FRONT_NAV: CommandNavItem[] = [
   { label: 'Messaging', href: '/messaging', view: 'messaging', icon: '◌' },
   { label: 'Dialer', href: '/dialer', view: 'dialer', icon: '◒' },
   { label: 'Power Dialer', href: '/power-dialer', view: 'power-dialer', icon: 'Ⅲ' },
+  { label: 'AI Power Dialer', href: '/ai-power-dialer', view: 'ai-power-dialer', icon: '✦' },
   { label: 'Messaging Setup', href: '/messaging-setup', view: 'messaging-setup', icon: '⚙' },
   { label: 'Leaderboard', href: '/leaderboard', view: 'leaderboard', icon: '⌁' },
   { label: 'Announcements', href: '/announcements', view: 'announcements', icon: '◆' },
@@ -59,5 +61,5 @@ export const BACK_NAV: CommandNavItem[] = [
 ];
 
 export const VIEW_TITLES: Record<CommandView, string> = {
-  home: 'Command Center', quoter: 'Smart Quoter', recruiting: 'Recruiting', leads: 'Leads', messaging: 'Messaging', dialer: 'Dialer', 'power-dialer': 'Power Dialer', 'messaging-setup': 'Messaging Setup', leaderboard: 'Leaderboard', announcements: 'Announcements', resources: 'Resources', 'inbound-calls': 'Inbound Calls', 'ai-upline': 'AI Upline', 'book-of-business': 'Book of Business', 'agency-control': 'Agency Control', 'agent-approvals': 'Agent Approvals', agents: 'Agents', 'lead-catalog': 'Lead Catalog', 'call-queue': 'Call Queue', 'system-health': 'System Health', settings: 'Settings', 'log-a-sale': 'Log a Sale',
+  home: 'Command Center', quoter: 'Smart Quoter', recruiting: 'Recruiting', leads: 'Leads', messaging: 'Messaging', dialer: 'Dialer', 'power-dialer': 'Power Dialer', 'ai-power-dialer': 'AI Power Dialer', 'messaging-setup': 'Messaging Setup', leaderboard: 'Leaderboard', announcements: 'Announcements', resources: 'Resources', 'inbound-calls': 'Inbound Calls', 'ai-upline': 'AI Upline', 'book-of-business': 'Book of Business', 'agency-control': 'Agency Control', 'agent-approvals': 'Agent Approvals', agents: 'Agents', 'lead-catalog': 'Lead Catalog', 'call-queue': 'Call Queue', 'system-health': 'System Health', settings: 'Settings', 'log-a-sale': 'Log a Sale',
 };
