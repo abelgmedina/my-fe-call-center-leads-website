@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { LogoutButton } from '@/components/logout-button';
@@ -239,7 +240,7 @@ export default function CommandCenter({
       <div className="relative mx-auto flex min-h-screen max-w-[1600px]">
         <aside className="hidden w-64 shrink-0 border-r border-[var(--border)] bg-[var(--surface-2)] p-5 lg:flex lg:flex-col">
           <Link href="/dashboard" className="flex items-center gap-3">
-            <div className="grid h-10 w-10 place-items-center rounded-xl border border-blue-300/30 bg-gradient-to-br from-blue-500 to-violet-600 text-sm font-black shadow-[0_0_28px_rgba(59,130,246,0.36)]">UA</div>
+            <Image src="/brand/uai-logo.png" alt="Upline Agent AI" width={40} height={40} className="h-10 w-10 rounded-xl border border-blue-500/25 bg-[var(--surface-solid)] p-0.5 shadow-[0_0_28px_var(--glow)]" priority />
             <div>
               <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-blue-200">Upline Agent</div>
               <div className="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">Command</div>
@@ -266,7 +267,7 @@ export default function CommandCenter({
         <div className="min-w-0 flex-1 px-4 py-4 sm:px-6 lg:px-9 lg:py-7">
           <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)] pb-5">
             <div className="flex items-center gap-3 lg:hidden">
-              <div className="grid h-9 w-9 place-items-center rounded-lg bg-gradient-to-br from-blue-500 to-violet-600 text-xs font-black">UA</div>
+              <Image src="/brand/uai-logo.png" alt="Upline Agent AI" width={36} height={36} className="h-9 w-9 rounded-lg border border-blue-500/25 bg-[var(--surface-solid)] p-0.5 shadow-[0_0_24px_var(--glow)]" priority />
               <div className="text-sm font-semibold">Upline Command</div>
             </div>
             <div className="hidden lg:block">
