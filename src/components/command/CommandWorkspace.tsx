@@ -184,7 +184,7 @@ function HomeView({ workspace, setWorkspace, demoEnabled, displayName, mutate, l
   return <div className="space-y-5">
     <section className="flex flex-col gap-4 border-b border-[var(--border)] pb-5 xl:flex-row xl:items-end xl:justify-between">
       <div><Kicker>Daily command view</Kicker><h1 className="mt-2 text-3xl font-semibold tracking-tight text-[var(--text-primary)]">Good morning, {displayName.split(' ')[0] || 'Agent'}.</h1><p className="mt-2 text-sm text-[var(--text-secondary)]">{liveData ? (liveMode ? 'Upline Command · Live · work the next right record.' : 'Secure Preview workspace · work the next right record.') : 'Independent Agent · Demo contract level · work the next right record.'}</p></div>
-      <div className="flex flex-wrap gap-2"><Badge tone={availabilityTone}>Agent {availability === 'OFF' ? 'Off' : availability[0] + availability.slice(1).toLowerCase()}</Badge><Badge tone={liveData ? 'green' : 'blue'}>{liveData ? 'Durable Preview records' : 'Illustrative preview'}</Badge></div>
+      <div className="flex flex-wrap gap-2"><Badge tone={availabilityTone}>Agent {availability === 'OFF' ? 'Off' : availability[0] + availability.slice(1).toLowerCase()}</Badge><Badge tone={liveData ? 'green' : 'blue'}>{liveData ? (liveMode ? 'Live records' : 'Durable Preview records') : 'Illustrative preview'}</Badge></div>
     </section>
 
     <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
@@ -207,8 +207,8 @@ function MetricTile({ label, value, href }: { label: string; value: string; href
   return <Link href={href} className="rounded-md border border-[var(--border)] bg-[var(--surface-2)] p-3 transition hover:border-blue-400/30"><p className="text-[9px] font-black uppercase tracking-[0.12em] text-[var(--text-muted)]">{label}</p><p className="mt-2 text-xl font-semibold text-[var(--text-primary)]">{value}</p></Link>;
 }
 
-function ProviderGatedView({ label, title, detail, calls = [] }: { label: string; title: string; detail: string; calls?: CommandCall[] }) {
-  return <div className="space-y-5"><section className="flex flex-col gap-3 border-b border-[var(--border)] pb-5"><Kicker>{label}</Kicker><div><h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">{title}</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--text-secondary)]">{detail}</p></div><Badge tone="amber">Provider action locked</Badge></section><Card className="border-amber-400/20 bg-amber-500/[0.045] p-5"><p className="text-sm font-semibold text-amber-100">The durable Preview CRM is connected, but provider activity is not.</p><p className="mt-2 max-w-3xl text-sm leading-6 text-amber-100/75">No message is sent, no number is called, and no provider configuration is changed from this screen. Enabling the next step requires the controlled provider setup and Abel’s explicit approval.</p></Card>{calls.length ? <Card className="overflow-hidden"><div className="border-b border-[var(--border)] px-5 py-4"><Kicker>Durable call history</Kicker><h2 className="mt-1 text-lg font-semibold">Recorded workflow state</h2></div><div className="divide-y divide-[var(--border)]">{calls.slice(0, 12).map((call) => <div key={call.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm"><span className="font-semibold text-[var(--text-primary)]">{call.leadName}</span><span className="text-[var(--text-muted)]">{call.direction} · {call.disposition}</span><span className="ml-auto text-xs text-[var(--text-muted)]">{call.at}</span></div>)}</div></Card> : null}</div>;
+function ProviderGatedView({ label, title, detail, calls = [], liveMode = false }: { label: string; title: string; detail: string; calls?: CommandCall[]; liveMode?: boolean }) {
+  return <div className="space-y-5"><section className="flex flex-col gap-3 border-b border-[var(--border)] pb-5"><Kicker>{label}</Kicker><div><h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">{title}</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--text-secondary)]">{detail}</p></div><Badge tone="amber">Provider action locked</Badge></section><Card className="border-amber-400/20 bg-amber-500/[0.045] p-5"><p className="text-sm font-semibold text-amber-100">{liveMode ? 'The CRM is live. Calling and texting turn on once Twilio is connected.' : 'The durable Preview CRM is connected, but provider activity is not.'}</p><p className="mt-2 max-w-3xl text-sm leading-6 text-amber-100/75">No message is sent, no number is called, and no provider configuration is changed from this screen. Enabling the next step requires the controlled provider setup and Abel’s explicit approval.</p></Card>{calls.length ? <Card className="overflow-hidden"><div className="border-b border-[var(--border)] px-5 py-4"><Kicker>Durable call history</Kicker><h2 className="mt-1 text-lg font-semibold">Recorded workflow state</h2></div><div className="divide-y divide-[var(--border)]">{calls.slice(0, 12).map((call) => <div key={call.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm"><span className="font-semibold text-[var(--text-primary)]">{call.leadName}</span><span className="text-[var(--text-muted)]">{call.direction} · {call.disposition}</span><span className="ml-auto text-xs text-[var(--text-muted)]">{call.at}</span></div>)}</div></Card> : null}</div>;
 }
 
 function MessagingView(props: CommandViewProps) {
@@ -264,7 +264,7 @@ function MessagingPreviewView({ workspace, setWorkspace }: CommandViewProps) {
 }
 
 function DialerView(props: CommandViewProps) {
-  if (!props.demoEnabled) return <SimulatedPowerDialer manual />;
+  if (!props.demoEnabled) return <SimulatedPowerDialer manual liveMode={props.liveMode} />;
   return <DialerPreviewView {...props} />;
 }
 
@@ -287,7 +287,7 @@ function DialerPreviewView({ workspace, setWorkspace }: CommandViewProps) {
 }
 
 function PowerDialerView(props: CommandViewProps) {
-  if (!props.demoEnabled) return <SimulatedPowerDialer />;
+  if (!props.demoEnabled) return <SimulatedPowerDialer liveMode={props.liveMode} />;
   return <PowerDialerPreviewView {...props} />;
 }
 
@@ -436,7 +436,7 @@ export default function CommandWorkspace({ view, displayName, role, demoEnabled,
 }
 
 function MessagingSetupView(props: CommandViewProps) {
-  if (!props.demoEnabled) return <ProviderGatedView label="Messaging Setup" title="Provider setup is owner-gated" detail="Sender identities, templates, and delivery controls are not stored in browser state. This Preview does not expose provider credentials or permit delivery." />;
+  if (!props.demoEnabled) return <ProviderGatedView liveMode={props.liveMode} label="Messaging Setup" title="Provider setup is owner-gated" detail="Sender identities, templates, and delivery controls are not stored in browser state. This Preview does not expose provider credentials or permit delivery." />;
   return <MessagingSetupPreviewView {...props} />;
 }
 

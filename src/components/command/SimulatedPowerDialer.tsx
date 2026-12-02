@@ -65,7 +65,7 @@ function toLocalInput(date: Date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-export function SimulatedPowerDialer({ manual = false }: { manual?: boolean }) {
+export function SimulatedPowerDialer({ manual = false, liveMode = false }: { manual?: boolean; liveMode?: boolean }) {
   const mode = manual ? "manual" : "power3";
   const [lists, setLists] = useState<List[]>([]);
   const [selected, setSelected] = useState("");
@@ -243,7 +243,7 @@ export function SimulatedPowerDialer({ manual = false }: { manual?: boolean }) {
                   }
                 }}
               />
-              Practice clock (Preview only)
+              {liveMode ? 'Practice clock' : 'Practice clock (Preview only)'}
             </label>
             {practiceOn ? (
               <input
