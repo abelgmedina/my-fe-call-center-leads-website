@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import CommandWorkspace from '@/components/command/CommandWorkspace';
 import { getSession, requireAgent, requirePortalAccount } from '@/lib/auth';
 import { getCommandIdentity } from '@/lib/command-crm/auth';
-import { hasCommandSupabaseAuth } from '@/lib/command-crm/config';
+import { hasBlandPreviewConfig, hasCommandSupabaseAuth } from '@/lib/command-crm/config';
 import type { CommandView } from '@/lib/command-routes';
 import { isPreviewDemoMode } from '@/lib/preview-demo';
 
@@ -23,12 +23,12 @@ export default async function CommandRoutePage({ view }: { view: CommandView }) 
     } catch {
       // Configuration and provision failures are intentionally shown as a
       // controlled unavailable state, never as a fallback to legacy auth.
-      return <CommandWorkspace view={view} displayName="Command access setup required" role="Restricted" demoEnabled={false} isOwner={false} />;
+      return <CommandWorkspace view={view} displayName="Command access setup required" role="Restricted" demoEnabled={false} isOwner={false} blandConfigured={false} />;
     }
     // Keep redirect outside the try/catch: Next implements redirect by
     // throwing, and catching it would accidentally render a protected page.
     if (!identity) redirect(`/agent/login?returnTo=${encodeURIComponent(returnTo)}`);
-    return <CommandWorkspace view={view} displayName={identity.displayName} role={identity.role} demoEnabled={false} isOwner={identity.role === 'owner'} />;
+    return <CommandWorkspace view={view} displayName={identity.displayName} role={identity.role} demoEnabled={false} isOwner={identity.role === 'owner'} blandConfigured={hasBlandPreviewConfig()} />;
   }
 
   const session = await getSession();
@@ -38,12 +38,12 @@ export default async function CommandRoutePage({ view }: { view: CommandView }) 
   if (session.kind === 'portal') {
     const account = await getPortalAccountOrNull();
     if (!account) redirect('/agent/login?returnTo=/dashboard');
-    return <CommandWorkspace view={view} displayName={account.full_name || account.email} role={demoEnabled ? 'Preview Owner · Demo' : 'Restricted agent'} demoEnabled={demoEnabled} isOwner={demoEnabled} />;
+    return <CommandWorkspace view={view} displayName={account.full_name || account.email} role={demoEnabled ? 'Preview Owner · Demo' : 'Restricted agent'} demoEnabled={demoEnabled} isOwner={demoEnabled} blandConfigured={hasBlandPreviewConfig()} />;
   }
 
   const agent = await getAgentOrNull();
   if (!agent) redirect('/agent/login?returnTo=/dashboard');
   const isOwner = agent.id === 'abel' || demoEnabled;
   const role = demoEnabled ? 'Preview Owner · Demo' : agent.id === 'abel' ? 'Owner' : agent.role === 'buyer' ? 'Buyer' : 'Independent Agent';
-  return <CommandWorkspace view={view} displayName={agent.name || agent.username || agent.id} role={role} demoEnabled={demoEnabled} isOwner={isOwner} />;
+  return <CommandWorkspace view={view} displayName={agent.name || agent.username || agent.id} role={role} demoEnabled={demoEnabled} isOwner={isOwner} blandConfigured={hasBlandPreviewConfig()} />;
 }

@@ -16,6 +16,11 @@ export function hasCommandSupabaseAdmin() {
   return hasCommandSupabaseAuth() && Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
 }
 
+/** Boolean-only server status; neither credential ever reaches browser code. */
+export function hasBlandPreviewConfig() {
+  return hasCommandSupabaseAdmin() && Boolean(process.env.BLAND_API_KEY?.trim() && process.env.BLAND_WEBHOOK_SECRET?.trim());
+}
+
 /** The webhook secret is server-only and valid only for the explicit Preview cutover. */
 export function commandIntakeSecret() {
   if (!hasCommandSupabaseAdmin()) return null;
