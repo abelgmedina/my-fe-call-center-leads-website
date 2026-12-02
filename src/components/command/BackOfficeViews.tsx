@@ -391,7 +391,19 @@ export function CallQueueView({ workspace, setWorkspace, demoEnabled }: CommandV
 
 export function SystemHealthView({ demoEnabled }: CommandViewProps) {
   const [state, setState] = useState<'loading' | 'healthy' | 'unavailable'>('loading');
-  useEffect(() => { if (demoEnabled) return; let live = true; void fetch('/api/health', { cache: 'no-store' }).then((response) => { if (live) setState(response.ok ? 'healthy' : 'unavailable'); }).catch(() => { if (live) setState('unavailable'); }); return () => { live = false; }; }, [demoEnabled]);
+  useEffect(() => {
+    if (demoEnabled) return;
+    // One check per mount. Read the body so the request completes, and abort it on unmount
+    // (an unread body left the fetch open, so the page never went network-idle).
+    const controller = new AbortController();
+    void fetch('/api/health', { cache: 'no-store', signal: controller.signal })
+      .then(async (response) => {
+        const body = await response.json().catch(() => null) as { ok?: boolean } | null;
+        if (!controller.signal.aborted) setState(response.ok && body?.ok ? 'healthy' : 'unavailable');
+      })
+      .catch(() => { if (!controller.signal.aborted) setState('unavailable'); });
+    return () => controller.abort();
+  }, [demoEnabled]);
   if (!demoEnabled) return <div className="space-y-5"><Head kicker="Back office · diagnostics" title="System Health"><Badge tone={state === 'healthy' ? 'green' : 'amber'}>{state === 'loading' ? 'Checking app' : state === 'healthy' ? 'App healthy' : 'App unavailable'}</Badge></Head><Panel className="p-5"><p className="text-sm font-semibold text-[var(--text-primary)]">Safe app liveness only</p><p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">This authenticated workspace checks the public app liveness endpoint without exposing environment values or probing providers. Database, Twilio, messaging, Sheets, and AI provider states are not claimed healthy here.</p><div className="mt-4 rounded-md border border-amber-400/20 bg-amber-500/[0.06] p-4 text-sm leading-6 text-amber-100">Provider diagnostics remain intentionally locked until a dedicated, authenticated Preview dependency surface is approved.</div></Panel></div>;
   return <div className="space-y-5"><Head kicker="Back office · diagnostics" title="System Health"><Badge tone="green">Preview app healthy</Badge></Head><Panel className="p-5 text-sm text-[var(--text-secondary)]">Demo diagnostics are browser-local. No provider is configured.</Panel></div>;
 }
