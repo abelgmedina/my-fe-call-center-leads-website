@@ -1,10 +1,11 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DemoSmartQuoterView } from './DemoSmartQuoter';
 import type { CommandLead, LeadStage } from '@/lib/command-crm/types';
 import type { CommandViewProps } from './types';
 import { LeadTasks } from './LeadTasks';
+import { googleSheetEmbedUrl, normalizeGoogleSheetUrl } from '@/lib/command-crm/agent-sheet';
 
 const STAGES: LeadStage[] = ['New', 'Contacted', 'Quoted', 'Appointment', 'Application', 'Closed'];
 
@@ -36,6 +37,96 @@ function LeadName({ lead }: { lead: CommandLead }) {
   return <div><p className="font-semibold text-[var(--text-primary)]">{lead.name}</p><p className="mt-0.5 text-xs text-[var(--text-muted)]">{lead.phone} · {lead.state} · score {lead.score}</p></div>;
 }
 
+type SheetProfile = { id: string; name: string; googleSheetUrl: string | null };
+
+function MySheetTab({ demoEnabled, isOwner }: Pick<CommandViewProps, 'demoEnabled' | 'isOwner'>) {
+  const [profile, setProfile] = useState<SheetProfile | null>(null);
+  const [profiles, setProfiles] = useState<SheetProfile[]>([]);
+  const [targetId, setTargetId] = useState('');
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(!demoEnabled);
+  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    if (demoEnabled) return;
+    let current = true;
+    void fetch('/api/command/agent-sheet', { cache: 'no-store' })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => null) as { profile?: SheetProfile; profiles?: SheetProfile[]; error?: string } | null;
+        if (!response.ok || !payload?.profile) throw new Error(payload?.error || 'My Sheet could not be loaded.');
+        if (!current) return;
+        setProfile(payload.profile);
+        setProfiles(payload.profiles || []);
+        setTargetId(payload.profile.id);
+        setInput(payload.profile.googleSheetUrl || '');
+      })
+      .catch((error: unknown) => { if (current) setNotice(error instanceof Error ? error.message : 'My Sheet could not be loaded.'); })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [demoEnabled]);
+
+  const active = isOwner ? profiles.find((item) => item.id === targetId) || profile : profile;
+
+  function chooseProfile(id: string) {
+    const next = profiles.find((item) => item.id === id);
+    setTargetId(id);
+    setInput(next?.googleSheetUrl || '');
+    setEditing(false);
+    setNotice('');
+  }
+
+  async function save(value: string | null) {
+    if (!active || saving) return;
+    const normalized = value === null ? null : normalizeGoogleSheetUrl(value);
+    if (value !== null && !normalized) {
+      setNotice('Use a valid https://docs.google.com/spreadsheets/ URL.');
+      return;
+    }
+    setSaving(true);
+    setNotice('');
+    try {
+      const response = await fetch('/api/command/agent-sheet', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: normalized, ...(isOwner ? { profileId: active.id } : {}) }),
+      });
+      const payload = await response.json().catch(() => null) as { googleSheetUrl?: string | null; error?: string } | null;
+      if (!response.ok || !payload || !Object.prototype.hasOwnProperty.call(payload, 'googleSheetUrl')) throw new Error(payload?.error || 'My Sheet could not be saved.');
+      const googleSheetUrl = payload.googleSheetUrl ?? null;
+      setProfile((current) => current?.id === active.id ? { ...current, googleSheetUrl } : current);
+      setProfiles((current) => current.map((item) => item.id === active.id ? { ...item, googleSheetUrl } : item));
+      setInput(googleSheetUrl || '');
+      setEditing(false);
+      setNotice(googleSheetUrl ? 'Google Sheet saved.' : 'Google Sheet cleared.');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'My Sheet could not be saved.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (demoEnabled) return <Panel className="p-6"><Eyebrow>My Sheet · Preview demo</Eyebrow><h2 className="mt-2 text-xl font-semibold text-[var(--text-primary)]">Your Google Sheet is not connected in demo mode.</h2><p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">Preview demo — paste a Google Sheet URL in durable Preview to embed it here. This fictional demo does not invent, request, or save a live Google Sheet URL.</p></Panel>;
+  if (loading) return <Panel className="p-6 text-sm text-[var(--text-muted)]">Loading your durable Preview sheet settings…</Panel>;
+  if (!active) return <Panel className="p-6"><Eyebrow>My Sheet</Eyebrow><p role="status" className="mt-3 text-sm text-amber-100">{notice || 'Your Command profile is missing, so a sheet cannot be configured yet.'}</p></Panel>;
+
+  const sheetUrl = active.googleSheetUrl;
+  return <div className="space-y-4">
+    <Panel className="p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div><Eyebrow>My Sheet · durable Preview</Eyebrow><h2 className="mt-2 text-xl font-semibold text-[var(--text-primary)]">{isOwner && active.id !== profile?.id ? active.name + '\'s Google Sheet' : 'Your Google Sheet'}</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--text-secondary)]">You must be signed into Google in this browser and already have access to the spreadsheet. Upline Command does not sign you in or call the Google API.</p></div>
+        {sheetUrl ? <a href={sheetUrl} target="_blank" rel="noopener noreferrer" className="rounded-md border border-blue-400/35 bg-blue-500/10 px-3 py-2 text-xs font-bold text-blue-100 hover:bg-blue-500/20">Open in Google Sheets ↗</a> : null}
+      </div>
+      {isOwner ? <label className="mt-5 block max-w-md text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">Sheet owner<select value={targetId} onChange={(event) => chooseProfile(event.target.value)} className="mt-1.5 w-full rounded-md border border-[var(--border)] bg-[var(--surface-2)] p-2 text-xs text-[var(--text-primary)]">{profiles.map((item) => <option key={item.id} value={item.id}>{item.id === profile?.id ? 'My Sheet · ' : ''}{item.name}</option>)}</select></label> : null}
+      {!sheetUrl || editing ? <div className="mt-5 max-w-3xl"><label className="block text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">Google Sheets URL<input value={input} onChange={(event) => setInput(event.target.value)} maxLength={2048} placeholder="https://docs.google.com/spreadsheets/d/..." className="mt-1.5 w-full rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]" /></label><div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={saving || !input.trim()} onClick={() => { void save(input); }} className="rounded-md bg-blue-500 px-3 py-2 text-xs font-bold text-[var(--text-primary)] disabled:opacity-40">{saving ? 'Saving…' : 'Save Google Sheet'}</button>{sheetUrl ? <button type="button" disabled={saving} onClick={() => { setInput(sheetUrl); setEditing(false); }} className="rounded-md border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--text-secondary)] disabled:opacity-40">Cancel</button> : null}</div></div> : <div className="mt-5 flex flex-wrap gap-2"><button type="button" onClick={() => setEditing(true)} className="rounded-md border border-blue-400/35 px-3 py-2 text-xs font-bold text-blue-100 hover:bg-blue-500/10">Change sheet</button><button type="button" disabled={saving} onClick={() => { void save(null); }} className="rounded-md border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--text-secondary)] disabled:opacity-40">Clear sheet</button></div>}
+      {notice ? <p role="status" className="mt-4 text-xs text-amber-100">{notice}</p> : null}
+    </Panel>
+    {sheetUrl ? <Panel className="overflow-hidden p-1"><iframe src={googleSheetEmbedUrl(sheetUrl)} title="Google Sheet" className="min-h-[640px] w-full rounded-md border-0 bg-[var(--surface-2)]" sandbox="allow-scripts allow-same-origin allow-popups allow-forms allow-popups-to-escape-sandbox" />{/* Google Sheets needs scripts, same-origin, forms, and popup navigation for signed-in embedded use. */}</Panel> : null}
+    {sheetUrl ? <p className="text-xs leading-5 text-[var(--text-muted)]">Google may block editing private sheets inside an iframe. Use the fallback link above if the embedded view is unavailable.</p> : null}
+  </div>;
+}
+
 function CallbackEditor({ value, setValue, onSave, disabled }: { value: string; setValue: (value: string) => void; onSave: () => void; disabled: boolean }) {
   return <div className="mt-3 flex gap-2"><input type="datetime-local" value={value} onChange={(event) => setValue(event.target.value)} disabled={disabled} className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1.5 text-xs text-[var(--text-primary)]" /><button type="button" disabled={disabled || !value} onClick={onSave} className="rounded-md border border-blue-400/35 px-2 py-1.5 text-[10px] font-bold text-blue-100 disabled:opacity-40">Set callback</button></div>;
 }
@@ -44,6 +135,7 @@ export function LeadsView({ workspace, setWorkspace, demoEnabled, mutate, liveDa
   const [query, setQuery] = useState('');
   const [stage, setStage] = useState<LeadStage | 'All'>('All');
   const [mode, setMode] = useState<'list' | 'kanban'>('list');
+  const [tab, setTab] = useState<'leads' | 'sheet'>('leads');
   const [selectedId, setSelectedId] = useState<string | null>(workspace.leads[0]?.id || null);
   const [note, setNote] = useState('');
   const [callbackAt, setCallbackAt] = useState('');
@@ -153,12 +245,15 @@ export function LeadsView({ workspace, setWorkspace, demoEnabled, mutate, liveDa
       <div><Eyebrow>Pipeline command</Eyebrow><h1 className="mt-2 text-2xl font-semibold tracking-tight text-[var(--text-primary)]">Leads</h1><p className="mt-1 text-sm text-[var(--text-secondary)]">{liveData ? 'One durable record for notes, quote preparation, ownership, and next action.' : 'One fictional lead record for calls, texts, notes, quotes, ownership, and next action.'}</p></div>
       <button type="button" onClick={simulateInbound} disabled={!demoEnabled} className="rounded-md bg-blue-500 px-3 py-2 text-xs font-bold text-[var(--text-primary)] shadow-[0_8px_22px_rgba(59,130,246,0.25)] hover:bg-blue-400 disabled:cursor-not-allowed disabled:opacity-40">+ Simulate FB lead intake</button>
     </div>
+    <div className="flex w-fit rounded-md border border-[var(--border)] bg-[var(--surface-1)] p-1" role="tablist" aria-label="Leads views"><button type="button" role="tab" aria-selected={tab === 'leads'} onClick={() => setTab('leads')} className={`rounded px-3 py-2 text-xs font-bold ${tab === 'leads' ? 'bg-blue-500 text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>Lead list</button><button type="button" role="tab" aria-selected={tab === 'sheet'} onClick={() => setTab('sheet')} className={`rounded px-3 py-2 text-xs font-bold ${tab === 'sheet' ? 'bg-blue-500 text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>My Sheet</button></div>
+    {tab === 'leads' ? <>
     <Panel className="p-3"><div className="flex flex-wrap items-center gap-2"><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search lead, phone, source, or agent" className="min-w-[220px] flex-1 rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]" /><select value={stage} onChange={(event) => setStage(event.target.value as LeadStage | 'All')} className="rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs text-[var(--text-primary)]"><option>All</option>{STAGES.map((value) => <option key={value}>{value}</option>)}</select><div className="ml-auto flex rounded-md border border-[var(--border)] p-0.5"><button type="button" onClick={() => setMode('list')} className={`rounded px-2 py-1.5 text-[10px] font-bold uppercase ${mode === 'list' ? 'bg-blue-500 text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>List</button><button type="button" onClick={() => setMode('kanban')} className={`rounded px-2 py-1.5 text-[10px] font-bold uppercase ${mode === 'kanban' ? 'bg-blue-500 text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>Kanban</button></div></div></Panel>
     {status ? <div role="status" className="rounded-md border border-blue-400/20 bg-blue-500/[0.08] px-3 py-2 text-xs text-blue-100">{status}</div> : null}
 
     {mode === 'kanban' ? <div className="grid gap-3 overflow-x-auto xl:grid-cols-6">{STAGES.map((column) => <Panel key={column} className="min-w-[210px] p-3"><div className="flex items-center justify-between"><StagePill stage={column} /><span className="text-xs text-[var(--text-muted)]">{leads.filter((lead) => lead.stage === column).length}</span></div><div className="mt-3 space-y-2">{leads.filter((lead) => lead.stage === column).map((lead) => <button type="button" key={lead.id} onClick={() => setSelectedId(lead.id)} className={`w-full rounded-md border p-3 text-left transition ${lead.id === selected?.id ? 'border-blue-400/50 bg-blue-500/[0.09]' : 'border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--border-strong)]'}`}><LeadName lead={lead} /><p className="mt-3 text-[10px] font-semibold text-[var(--text-muted)]">{lead.callbackAt}</p></button>)}{!leads.some((lead) => lead.stage === column) ? <p className="py-4 text-center text-xs text-[var(--text-muted)]">No records</p> : null}</div></Panel>)}</div> : <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_420px]"><Panel className="overflow-hidden"><div className="grid grid-cols-[minmax(160px,1.3fr)_100px_118px_120px_40px] gap-3 border-b border-[var(--border)] px-4 py-3 text-[9px] font-black uppercase tracking-[0.14em] text-[var(--text-muted)]"><span>Lead</span><span>Stage</span><span>Owner</span><span>Next action</span><span /></div>{leads.map((lead) => <button type="button" key={lead.id} onClick={() => setSelectedId(lead.id)} className={`grid w-full grid-cols-[minmax(160px,1.3fr)_100px_118px_120px_40px] gap-3 border-b border-[var(--border)] px-4 py-3 text-left transition last:border-0 ${lead.id === selected?.id ? 'bg-blue-500/[0.08]' : 'hover:bg-[var(--surface-2)]'}`}><LeadName lead={lead} /><span className="self-center"><StagePill stage={lead.stage} /></span><span className="self-center truncate text-xs text-[var(--text-secondary)]">{lead.assignedTo}</span><span className="self-center text-xs text-[var(--text-muted)]">{lead.callbackAt}</span><span className="self-center text-right text-blue-300">›</span></button>)}{!leads.length ? <p className="p-6 text-sm text-[var(--text-muted)]">No fictional leads match this filter.</p> : null}</Panel>
       <LeadDetail lead={selected} timeline={selectedTimeline} quotes={selectedQuotes} agents={workspace.agents.map((agent) => ({ id: agent.id, name: agent.name }))} demoEnabled={demoEnabled} assignmentDisabled={!demoEnabled && !isOwner} callbackAt={callbackAt} setCallbackAt={setCallbackAt} onCallback={() => selected && scheduleCallback(selected.id, callbackAt)} note={note} setNote={setNote} disposition={disposition} setDisposition={setDisposition} onAssign={(assignedTo) => selected && assignLead(selected.id, assignedTo)} onStage={(nextStage) => selected && updateLead(selected.id, { stage: nextStage })} onNote={() => addTimeline('note', liveData ? 'Lead note' : 'Preview note', note)} onDisposition={() => addTimeline('disposition', disposition, `Disposition: ${disposition}`)} disabled={saving} /></div>}
     {mode === 'kanban' && selected ? <LeadDetail lead={selected} timeline={selectedTimeline} quotes={selectedQuotes} agents={workspace.agents.map((agent) => ({ id: agent.id, name: agent.name }))} demoEnabled={demoEnabled} assignmentDisabled={!demoEnabled && !isOwner} callbackAt={callbackAt} setCallbackAt={setCallbackAt} onCallback={() => scheduleCallback(selected.id, callbackAt)} note={note} setNote={setNote} disposition={disposition} setDisposition={setDisposition} onAssign={(assignedTo) => assignLead(selected.id, assignedTo)} onStage={(nextStage) => updateLead(selected.id, { stage: nextStage })} onNote={() => addTimeline('note', liveData ? 'Lead note' : 'Preview note', note)} onDisposition={() => addTimeline('disposition', disposition, `Disposition: ${disposition}`)} disabled={saving} /> : null}
+    </> : <MySheetTab demoEnabled={demoEnabled} isOwner={isOwner} />}
   </div>;
 }
 
