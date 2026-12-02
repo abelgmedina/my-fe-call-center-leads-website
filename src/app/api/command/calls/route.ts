@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { CommandAuthError, requireCommandIdentity } from '@/lib/command-crm/auth';
 import { createCommandServerClient } from '@/lib/command-crm/supabase';
+import { escapeIlikePattern } from '@/lib/command-crm/power-dialer';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -14,7 +15,7 @@ export async function GET(request: Request) {
     const term = new URL(request.url).searchParams.get('q')?.trim() || '';
     let query = client.from('call_logs').select('id,lead_id,direction,from_number,to_number,started_at,ended_at,duration_seconds,status,disposition,summary,transcript,recording_url,transferred_to,transferred_at').order('started_at', { ascending: false }).limit(50);
     if (term.length >= 2) {
-      const escaped = term.replace(/[\\%_]/g, '\\$&');
+      const escaped = escapeIlikePattern(term);
       query = query.or(`summary.ilike.%${escaped}%,transcript.ilike.%${escaped}%`);
     }
     const { data, error } = await query;
