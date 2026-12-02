@@ -52,7 +52,6 @@ function Badge({ children, tone = 'slate' }: { children: React.ReactNode; tone?:
     blue: 'border-blue-400/25 bg-blue-500/10 text-[var(--primary)]',
     green: 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200',
     amber: 'border-amber-400/25 bg-amber-500/10 text-amber-100',
-    blue: 'border-sky-400/25 bg-sky-500/10 text-sky-100',
   };
   return <span className={`inline-flex items-center rounded-full border px-2 py-1 text-[10px] font-bold ${colors[tone]}`}>{children}</span>;
 }
