@@ -145,3 +145,24 @@ test('legacy Ops routes use the unified Preview shell only when the demo gate is
     assert.equal(response.headers.get('location'), destination, pathname);
   }
 });
+
+test('simulated dialer, AI queue, import and dial-list APIs refuse anonymous callers and never dial', async () => {
+  const calls: Array<[string, string, unknown]> = [
+    ['GET', '/api/command/dialer/simulated?mode=power3', null],
+    ['POST', '/api/command/dialer/simulated', { action: 'start', mode: 'power3', listId: '00000000-0000-4000-8000-000000000000' }],
+    ['POST', '/api/command/ai-dialer/simulated', { listId: '00000000-0000-4000-8000-000000000000', transferPhone: '+12025550199' }],
+    ['POST', '/api/command/import/csv/commit', { csv: 'Name,Phone\nA,2025550101\n', filename: 'x.csv' }],
+    ['POST', '/api/command/dial-lists', { name: 'x', mode: 'power3', contactIds: ['00000000-0000-4000-8000-000000000000'] }],
+  ];
+  for (const [method, pathname, body] of calls) {
+    const response = await fetch(`${baseUrl}${pathname}`, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+      redirect: 'manual',
+    });
+    assert.ok(response.status >= 400, `${method} ${pathname} returned ${response.status}`);
+    const json = (await response.json().catch(() => null)) as { ok?: boolean } | null;
+    assert.notEqual(json?.ok, true, `${method} ${pathname}`);
+  }
+});
