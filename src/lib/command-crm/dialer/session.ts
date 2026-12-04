@@ -8,16 +8,86 @@ export type LeadCard = {
   entryId: string;
   contactId: string;
   name: string;
+  firstName: string | null;
   phone: string;
   email: string | null;
+  city: string | null;
   state: string | null;
   zip: string | null;
   age: number | null;
+  dob: string | null;
+  beneficiary: string | null;
+  beneficiaryRelationship: string | null;
+  coverage: string | null;
+  coverageNotes: string | null;
+  leadDate: string | null;
   source: string | null;
+  sourceTab: string | null;
+  /** Unmapped Instant Form / sheet columns, in their original order. */
+  formAnswers: Array<{ question: string; answer: string }>;
   consent: { source: string; capturedAt: string; written: boolean } | null;
   attempts: number;
   lastDisposition: string | null;
+  /** Most recent notes and call outcomes on this lead (newest first). Filled for the connected lead only. */
+  history?: Array<{ at: string; kind: string; body: string; by: string | null }>;
 };
+
+const FORM_ANSWERS_SHOWN = 40;
+
+/** Pure: builds the screen-pop card from the contact row, lead profile, and consent. */
+export function buildLeadCard(
+  entry: { id: string; contact_id: string; attempts?: number; last_disposition?: string | null },
+  contact: Row,
+  profile: Row,
+  consent: { source: string; timestamp: string; text: string | null; url: string | null } | null,
+): LeadCard {
+  const age = Number(profile.age);
+  const firstName = text(contact.first_name);
+  const name = [firstName, text(contact.last_name)].filter(Boolean).join(" ") || "Unnamed lead";
+  const answers = profile.form_answers && typeof profile.form_answers === "object" && !Array.isArray(profile.form_answers)
+    ? Object.entries(profile.form_answers as Row)
+        .map(([question, answer]) => ({ question: question.replace(/_/g, " ").trim(), answer: typeof answer === "string" || typeof answer === "number" ? String(answer).trim() : "" }))
+        .filter((x) => x.question && x.answer)
+        .slice(0, FORM_ANSWERS_SHOWN)
+    : [];
+  return {
+    entryId: entry.id,
+    contactId: entry.contact_id,
+    name,
+    firstName,
+    phone: String(contact.phone || ""),
+    email: text(contact.email),
+    city: text(profile.city),
+    state: text(profile.state_or_region),
+    zip: text(profile.postal_code),
+    age: Number.isFinite(age) && age > 0 ? age : null,
+    dob: text(profile.date_of_birth),
+    beneficiary: text(profile.beneficiary_name),
+    beneficiaryRelationship: text(profile.beneficiary_relationship),
+    coverage: text(profile.requested_coverage),
+    coverageNotes: text(profile.coverage_notes),
+    leadDate: text(profile.source_timestamp),
+    source: text(profile.source_label),
+    sourceTab: text(profile.source_tab),
+    formAnswers: answers,
+    consent: consent ? { source: consent.source, capturedAt: consent.timestamp, written: Boolean(consent.text || consent.url) } : null,
+    attempts: Number(entry.attempts || 0),
+    lastDisposition: entry.last_disposition || null,
+  };
+}
+
+/** Last notes / call outcomes for one lead, newest first. */
+export async function loadLeadHistory(admin: AdminClient, workspaceId: string, contactId: string, limit = 6) {
+  const { data, error } = await admin
+    .from("activity_events")
+    .select("kind,body,created_at,created_by_label")
+    .eq("workspace_id", workspaceId)
+    .eq("contact_id", contactId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) return [];
+  return ((data || []) as Row[]).map((r) => ({ at: String(r.created_at || ""), kind: String(r.kind || "note"), body: String(r.body || "").slice(0, 500), by: text(r.created_by_label) }));
+}
 
 export type SessionStats = {
   dialed: number;
@@ -101,26 +171,11 @@ export async function loadLeadContext(admin: AdminClient, workspaceId: string, e
     const consent = consentRow
       ? { source: String(consentRow.source), timestamp: String(consentRow.captured_at), text: text(consentRow.consent_text), url: text(consentRow.consent_url) }
       : null;
-    const age = Number(profile.age);
-    const name = [text(contact.first_name), text(contact.last_name)].filter(Boolean).join(" ") || "Unnamed lead";
     out.set(entry.id, {
       profile,
       consent,
       rawPhone: String(contact.phone || ""),
-      card: {
-        entryId: entry.id,
-        contactId: entry.contact_id,
-        name,
-        phone: String(contact.phone || ""),
-        email: text(contact.email),
-        state: text(profile.state_or_region),
-        zip: text(profile.postal_code),
-        age: Number.isFinite(age) && age > 0 ? age : null,
-        source: text(profile.source_label),
-        consent: consent ? { source: consent.source, capturedAt: consent.timestamp, written: Boolean(consent.text || consent.url) } : null,
-        attempts: Number(entry.attempts || 0),
-        lastDisposition: entry.last_disposition || null,
-      },
+      card: buildLeadCard(entry, contact, profile, consent),
     });
   }
   return out;

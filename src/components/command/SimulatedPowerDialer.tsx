@@ -1,13 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { LeadScreenPop, type ScreenPopLead } from "./LeadScreenPop";
+import { LiveCallScreenPop } from "./LiveCallScreenPop";
 
 type List = { id: string; name: string; mode: "manual" | "power3" | "ai"; status: string };
-type Lead = {
-  entryId: string; contactId: string; name: string; phone: string; email: string | null; state: string | null; zip: string | null;
-  age: number | null; source: string | null; consent: { source: string; capturedAt: string; written: boolean } | null;
-  attempts: number; lastDisposition: string | null;
-};
+type Lead = ScreenPopLead & { entryId: string; contactId: string };
 type DialerState = {
   ok: boolean;
   error?: string;
@@ -25,18 +23,6 @@ type DialerState = {
   needsAcknowledgement?: Lead | null;
   pacing?: { reduced?: boolean; restored?: boolean; from: number; to: number } | null;
 };
-
-const DISPOSITIONS: Array<{ value: string; label: string; hint: string }> = [
-  { value: "sold", label: "Sold", hint: "Done" },
-  { value: "callback", label: "Callback", hint: "Requeue at a set time" },
-  { value: "connected", label: "Talked — follow up", hint: "Requeue after gap" },
-  { value: "not_interested", label: "Not interested", hint: "Done" },
-  { value: "voicemail", label: "Voicemail", hint: "Requeue after gap" },
-  { value: "no_answer", label: "No answer", hint: "Requeue after gap" },
-  { value: "busy", label: "Busy", hint: "Requeue after gap" },
-  { value: "wrong_number", label: "Wrong number", hint: "Suppress" },
-  { value: "dnc", label: "Do not call", hint: "Suppress permanently" },
-];
 
 const REASON: Record<string, string> = {
   outside_calling_window: "Outside 8am–9pm lead time",
@@ -65,7 +51,7 @@ function toLocalInput(date: Date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-export function SimulatedPowerDialer({ manual = false, liveMode = false }: { manual?: boolean; liveMode?: boolean }) {
+export function SimulatedPowerDialer({ manual = false, liveMode = false, liveDialing = false }: { manual?: boolean; liveMode?: boolean; liveDialing?: boolean }) {
   const mode = manual ? "manual" : "power3";
   const [lists, setLists] = useState<List[]>([]);
   const [selected, setSelected] = useState("");
@@ -356,61 +342,23 @@ export function SimulatedPowerDialer({ manual = false, liveMode = false }: { man
         </div>
       ) : null}
 
+      {liveDialing ? <LiveCallScreenPop /> : null}
+
       {lead ? (
-        <div data-testid="connected-lead" className="grid gap-4 rounded-lg border border-[var(--success)] bg-[var(--surface-1)] p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[.16em] text-[var(--success)]">Connected · simulated</p>
-            <h3 className="mt-1 text-xl font-semibold text-[var(--text-primary)]">{lead.name}</h3>
-            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-              {[
-                ["Phone", lead.phone],
-                ["Email", lead.email || "—"],
-                ["State / ZIP", [lead.state, lead.zip].filter(Boolean).join(" ") || "—"],
-                ["Age", lead.age ?? "—"],
-                ["Source", lead.source || "—"],
-                ["Attempts", lead.attempts],
-                ["Consent", lead.consent ? `${lead.consent.source}${lead.consent.written ? " (written)" : ""}` : "None on file"],
-              ].map(([k, v]) => (
-                <div key={String(k)} className="contents">
-                  <dt className="text-[var(--text-muted)]">{k}</dt>
-                  <dd className="truncate text-[var(--text-primary)]">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-          <div className="space-y-2 text-xs">
-            <textarea
-              aria-label="Call notes"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              rows={3}
-              maxLength={2000}
-              placeholder="Call notes (saved to the lead's activity)"
-              className="w-full rounded border border-[var(--border)] bg-[var(--surface-2)] p-2 text-[var(--text-primary)]"
-            />
-            <label className="flex items-center gap-2 text-[var(--text-secondary)]">
-              Callback at
-              <input type="datetime-local" value={callbackAt} onChange={(e) => setCallbackAt(e.target.value)} className="rounded border border-[var(--border)] bg-[var(--surface-2)] p-1 text-[var(--text-primary)]" />
-            </label>
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Dispositions">
-              {DISPOSITIONS.map((d) => (
-                <button
-                  key={d.value}
-                  type="button"
-                  title={d.hint}
-                  disabled={busy || (d.value === "callback" && !callbackAt)}
-                  onClick={() => void dispose(d.value)}
-                  className={"rounded border px-2.5 py-1.5 font-semibold disabled:opacity-40 " + (d.value === "sold" ? "border-[var(--success)] text-[var(--success)]" : "border-[var(--border)] text-[var(--text-primary)]")}
-                >
-                  {d.label}
-                </button>
-              ))}
-            </div>
-            <label className="flex items-center gap-2 text-[var(--text-muted)]">
-              <input type="checkbox" checked={autoNext} onChange={(e) => setAutoNext(e.target.checked)} />
-              Dial the next {manual ? "lead" : "batch"} after I disposition
-            </label>
-          </div>
+        <div data-testid="connected-lead">
+          <LeadScreenPop
+            lead={lead}
+            status={liveMode ? "Answered · simulated" : "Connected · simulated"}
+            note={note}
+            onNote={setNote}
+            callbackAt={callbackAt}
+            onCallbackAt={setCallbackAt}
+            onDisposition={(value) => void dispose(value)}
+            busy={busy}
+            autoNext={autoNext}
+            onAutoNext={setAutoNext}
+            nextLabel={manual ? "lead" : "batch"}
+          />
         </div>
       ) : null}
 

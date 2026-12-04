@@ -8,7 +8,7 @@ import {
 } from "@/lib/command-crm/dialer-guard";
 import { SimulatedDialerProvider, orchestrateBatch, seedFromString, type AgentTarget } from "@/lib/command-crm/dialer/provider";
 import { parsePracticeClock, sessionClock } from "@/lib/command-crm/dialer/clock";
-import { decisionSummary, listCounts, loadLeadContext, sessionStats, type AdminClient, type LeadCard } from "@/lib/command-crm/dialer/session";
+import { decisionSummary, listCounts, loadLeadContext, loadLeadHistory, sessionStats, type AdminClient, type LeadCard } from "@/lib/command-crm/dialer/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -92,7 +92,11 @@ async function buildState(admin: AdminClient, identity: CommandIdentity, session
     return { line: i + 1, state: row?.state || "idle", entryId: row?.entry_id || null, leadName: card?.name || null, active: i < session.effective_lines };
   });
   const bridged = lineRows.find((l) => l.state === "bridged" && l.entry_id);
-  const connected: LeadCard | null = bridged?.entry_id ? leadContext.get(bridged.entry_id)?.card || null : null;
+  const connectedCard: LeadCard | null = bridged?.entry_id ? leadContext.get(bridged.entry_id)?.card || null : null;
+  // Screen pop: the answered lead's full record plus recent notes.
+  const connected: LeadCard | null = connectedCard
+    ? { ...connectedCard, history: await loadLeadHistory(admin, String(identity.workspaceId), connectedCard.contactId) }
+    : null;
   return {
     ok: true,
     provider: "simulated",

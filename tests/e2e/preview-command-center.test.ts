@@ -160,6 +160,9 @@ test('simulated dialer, AI queue, import and dial-list APIs refuse anonymous cal
     ['POST', '/api/command/ai-dialer/simulated', { listId: '00000000-0000-4000-8000-000000000000', transferPhone: '+12025550199' }],
     ['POST', '/api/command/import/csv/commit', { csv: 'Name,Phone\nA,2025550101\n', filename: 'x.csv' }],
     ['POST', '/api/command/dial-lists', { name: 'x', mode: 'power3', contactIds: ['00000000-0000-4000-8000-000000000000'] }],
+    ['POST', '/api/command/import/sheet-tab', { url: '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789', tab: 'Leads' }],
+    ['GET', '/api/command/dialer/screen-pop?phone=%2B12025550101', null],
+    ['POST', '/api/command/dialer/live-disposition', { contactId: '00000000-0000-4000-8000-000000000000', disposition: 'sold' }],
   ];
   for (const [method, pathname, body] of calls) {
     const response = await fetch(`${baseUrl}${pathname}`, {
@@ -172,4 +175,12 @@ test('simulated dialer, AI queue, import and dial-list APIs refuse anonymous cal
     const json = (await response.json().catch(() => null)) as { ok?: boolean } | null;
     assert.notEqual(json?.ok, true, `${method} ${pathname}`);
   }
+});
+
+test('the Preview power dialer offers the screen-pop rehearsal with fictional leads', async () => {
+  const response = await page('/power-dialer');
+  assert.equal(response.status, 200);
+  const body = await response.text();
+  assert.match(body, /Screen pop rehearsal/);
+  assert.match(body, /Fictional leads · no call is placed/);
 });

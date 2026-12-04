@@ -78,16 +78,33 @@ export async function POST(request: Request) {
     }
     let contactIds: string[] = [];
     if (batch) {
+      // New leads plus leads that already existed (matched by phone at commit or
+      // preview), so re-uploading a list still loads every lead into the dialer.
       const { data, error } = await admin
         .from("command_import_leads")
-        .select("contact_id")
+        .select("contact_id,phone_e164,outcome")
         .eq("import_batch_id", batch)
         .eq("workspace_id", identity.workspaceId)
-        .eq("outcome", "inserted");
+        .in("outcome", ["inserted", "skipped", "duplicate_existing"])
+        .order("source_row", { ascending: true });
       if (error) throw new Error("IMPORT_READ_FAILED");
-      contactIds = (data || [])
-        .map((x: { contact_id: string | null }) => x.contact_id)
-        .filter((v): v is string => Boolean(v));
+      const rows = (data || []) as Array<{ contact_id: string | null; phone_e164: string | null; outcome: string }>;
+      const unmatchedPhones = [...new Set(rows.filter((x) => !x.contact_id && x.phone_e164).map((x) => String(x.phone_e164)))];
+      const byPhone = new Map<string, string>();
+      for (let i = 0; i < unmatchedPhones.length; i += 500) {
+        const { data: found, error: phoneError } = await admin
+          .from("contacts")
+          .select("id,phone")
+          .eq("workspace_id", identity.workspaceId)
+          .in("phone", unmatchedPhones.slice(i, i + 500));
+        if (phoneError) throw new Error("CONTACT_READ_FAILED");
+        for (const c of (found || []) as Array<{ id: string; phone: string }>) if (!byPhone.has(c.phone)) byPhone.set(c.phone, c.id);
+      }
+      contactIds = [...new Set(
+        rows
+          .map((x) => x.contact_id || (x.phone_e164 ? byPhone.get(x.phone_e164) || null : null))
+          .filter((v): v is string => Boolean(v)),
+      )];
     } else {
       for (let i = 0; i < contacts.length; i += 500) {
         const { data, error } = await admin

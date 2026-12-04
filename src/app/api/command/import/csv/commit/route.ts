@@ -28,28 +28,30 @@ export async function prepare(body: Input) {
   const admin = getCommandAdminClient();
   if (!admin) throw new CommandAuthError("CONFIGURATION");
   const phones = new Set<string>();
+  const contactByPhone = new Map<string, string>();
   for (let from = 0; ; from += 1000) {
     const { data, error } = await admin
       .from("contacts")
-      .select("phone")
+      .select("id,phone")
       .eq("workspace_id", identity.workspaceId)
       .order("id", { ascending: true })
       .range(from, from + 999);
     if (error) throw new Error("CONTACT_READ_FAILED");
-    for (const x of (data || []) as Array<{ phone: string | null }>) {
+    for (const x of (data || []) as Array<{ id: string; phone: string | null }>) {
       if (typeof x.phone !== "string" || !x.phone.trim()) continue;
+      let key = x.phone;
       try {
-        phones.add(normalizeCommandPhone(x.phone));
-      } catch {
-        phones.add(x.phone);
-      }
+        key = normalizeCommandPhone(x.phone);
+      } catch {}
+      phones.add(key);
+      if (!contactByPhone.has(key)) contactByPhone.set(key, x.id);
     }
     if (!data || data.length < 1000) break;
   }
   const rowsPreview = previewCsv(rows, mapping, phones);
   const counts = { new: 0, duplicate_existing: 0, duplicate_file: 0, invalid: 0 };
   for (const row of rowsPreview) counts[row.outcome]++;
-  return { identity, mapping, rowsPreview, counts };
+  return { identity, mapping, rowsPreview, counts, contactByPhone };
 }
 export function failure(error: unknown) {
   const status =
@@ -102,8 +104,11 @@ export async function POST(request: Request) {
         requested_assignment_profile_id: assignProfileId,
       });
     if (batchError) throw new Error("BATCH_CREATE_FAILED");
+    // Existing leads are staged too (outcome duplicate_existing, linked to the
+    // matching contact) so a dial list built from this import includes them.
+    // The commit function only inserts outcome = 'new'; existing contacts are never overwritten.
     const staged = result.rowsPreview
-      .filter((row) => row.outcome === "new" && row.lead)
+      .filter((row) => (row.outcome === "new" || row.outcome === "duplicate_existing") && row.lead)
       .map((row) => ({
         import_batch_id: batchId,
         workspace_id: result.identity.workspaceId,
@@ -117,7 +122,10 @@ export async function POST(request: Request) {
         consent_timestamp: row.lead!.consentTimestamp,
         consent_text: row.lead!.consentText,
         consent_url: row.lead!.consentUrl,
-        outcome: "new",
+        outcome: row.outcome,
+        ...(row.outcome === "duplicate_existing" && result.contactByPhone.get(row.lead!.phoneE164)
+          ? { contact_id: result.contactByPhone.get(row.lead!.phoneE164) }
+          : {}),
       }));
     for (let i = 0; i < staged.length; i += 250) {
       const { error } = await admin.from("command_import_leads").insert(staged.slice(i, i + 250));

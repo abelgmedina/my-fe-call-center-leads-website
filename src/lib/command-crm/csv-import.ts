@@ -7,24 +7,33 @@ export type CsvMappingField =
   | "fullName"
   | "phone"
   | "email"
+  | "city"
   | "state"
   | "zip"
   | "dob"
   | "age"
+  | "beneficiary"
+  | "beneficiaryRelationship"
+  | "coverage"
+  | "coverageNotes"
   | "source"
+  | "sourceTab"
   | "leadDate"
   | "consentSource"
   | "consentTimestamp"
   | "consentText"
   | "consentUrl";
 export type CsvMapping = Partial<Record<CsvMappingField, number>>;
+/** Lead profile stored on the assignment. `form_answers` keeps every unmapped column (e.g. Instant Form questions). */
+export type CsvLeadProfile = Record<string, string | number | Record<string, string>>;
+export const FORM_ANSWER_LIMIT = 40;
 export type CsvLead = {
   sourceRow: number;
   phoneE164: string;
   firstName: string | null;
   lastName: string | null;
   email: string | null;
-  profile: Record<string, string | number>;
+  profile: CsvLeadProfile;
   consentSource: string | null;
   consentTimestamp: string | null;
   consentText: string | null;
@@ -92,12 +101,18 @@ const aliases: Record<CsvMappingField, string[]> = {
   fullName: ["full name", "name", "full_name"],
   phone: ["phone", "phone number", "phone_number", "mobile", "cell"],
   email: ["email", "email address", "email_address"],
-  state: ["state", "state_or_region"],
+  city: ["city", "town"],
+  state: ["state", "state or region", "state_or_region"],
   zip: ["zip", "zip code", "zipcode", "postal code", "postal_code"],
-  dob: ["dob", "date of birth", "birthdate"],
+  dob: ["dob", "date of birth", "birthdate", "birth date", "birthday"],
   age: ["age"],
+  beneficiary: ["beneficiary", "beneficiary name"],
+  beneficiaryRelationship: ["beneficiary relationship", "relationship"],
+  coverage: ["coverage", "coverage amount", "requested coverage", "benefit amount", "face amount"],
+  coverageNotes: ["coverage notes", "notes"],
   source: ["source", "lead source"],
-  leadDate: ["lead date", "date", "created at", "timestamp"],
+  sourceTab: ["source tab", "tab", "sheet tab", "sheet"],
+  leadDate: ["lead date", "date", "created at", "created time", "timestamp", "submitted at"],
   consentSource: ["consent source", "consent_source"],
   consentTimestamp: ["consent timestamp", "consent_timestamp", "consent date"],
   consentText: ["consent text", "consent_text"],
@@ -109,13 +124,57 @@ const norm = (v: string) =>
     .toLowerCase()
     .replace(/[._-]+/g, " ")
     .replace(/\s+/g, " ");
+/**
+ * Keyword fallbacks for long Instant Form questions such as
+ * "what_is_your_date_of_birth?" or "how_much_coverage_are_you_looking_for?".
+ * Only used for fields an exact alias did not map, and never reuses a column.
+ */
+const keywords: Array<[CsvMappingField, RegExp]> = [
+  ["phone", /\bphone\b|\bmobile\b|\bcell\b/],
+  ["email", /\bemail\b/],
+  ["dob", /\bbirth|\bdob\b/],
+  ["beneficiaryRelationship", /beneficiar\w*.*relationship|relationship.*beneficiar/],
+  ["beneficiary", /beneficiar/],
+  ["coverage", /coverage|benefit amount|face amount|how much (insurance|life)/],
+  ["zip", /\bzip\b|postal/],
+  ["city", /\bcity\b/],
+  ["state", /\bstate\b/],
+  ["leadDate", /\bcreated\b|submitted|lead date/],
+  ["fullName", /full name/],
+];
 export function guessCsvMapping(headers: string[]): CsvMapping {
   const mapping: CsvMapping = {};
+  const used = new Set<number>();
   (Object.keys(aliases) as CsvMappingField[]).forEach((k) => {
-    const index = headers.findIndex((h) => aliases[k].includes(norm(h)));
-    if (index >= 0) mapping[k] = index;
+    const index = headers.findIndex((h, i) => !used.has(i) && aliases[k].includes(norm(h)));
+    if (index >= 0) {
+      mapping[k] = index;
+      used.add(index);
+    }
   });
+  for (const [field, pattern] of keywords) {
+    if (mapping[field] !== undefined) continue;
+    if (field === "fullName" && (mapping.firstName !== undefined || mapping.lastName !== undefined)) continue;
+    const index = headers.findIndex((h, i) => !used.has(i) && pattern.test(norm(h).replace(/[?:]/g, "")));
+    if (index >= 0) {
+      mapping[field] = index;
+      used.add(index);
+    }
+  }
   return mapping;
+}
+
+/** Whole years between a YYYY-MM-DD / M/D/YYYY birth date and `now`; null when unparseable. */
+export function ageFromDob(value: string, now = new Date()): number | null {
+  const iso = value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  const us = value.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const y = iso ? Number(iso[1]) : us ? Number(us[3]) : NaN;
+  const m = iso ? Number(iso[2]) : us ? Number(us[1]) : NaN;
+  const d = iso ? Number(iso[3]) : us ? Number(us[2]) : NaN;
+  if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d) || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  let age = now.getUTCFullYear() - y;
+  if (now.getUTCMonth() + 1 < m || (now.getUTCMonth() + 1 === m && now.getUTCDate() < d)) age -= 1;
+  return age >= 0 && age <= 120 ? age : null;
 }
 const at = (row: string[], mapping: CsvMapping, key: CsvMappingField) => {
   const i = mapping[key];
@@ -144,7 +203,7 @@ export function splitFullName(value: string): { first: string | null; last: stri
   const suffix = segments.slice(1).join(" ");
   return { first: words[0] || null, last: [words.slice(1).join(" "), suffix].filter(Boolean).join(" ") || null };
 }
-export function normalizeCsvLead(row: string[], sourceRow: number, mapping: CsvMapping): CsvLead {
+export function normalizeCsvLead(row: string[], sourceRow: number, mapping: CsvMapping, headers: string[] = []): CsvLead {
   const full = splitFullName(at(row, mapping, "fullName"));
   const first = at(row, mapping, "firstName") || full.first;
   const last = at(row, mapping, "lastName") || full.last;
@@ -153,20 +212,44 @@ export function normalizeCsvLead(row: string[], sourceRow: number, mapping: CsvM
   const email = at(row, mapping, "email").toLowerCase() || null;
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("INVALID_EMAIL");
   const age = at(row, mapping, "age");
-  const profile: Record<string, string | number> = {};
-  const add = (k: string, v: string) => {
-    if (v) profile[k] = v;
+  const profile: CsvLeadProfile = {};
+  const add = (k: string, v: string, max = 240) => {
+    if (v) profile[k] = v.slice(0, max);
   };
-  add("state_or_region", at(row, mapping, "state").toUpperCase());
-  add("postal_code", at(row, mapping, "zip"));
-  add("date_of_birth", at(row, mapping, "dob"));
+  add("city", at(row, mapping, "city"), 120);
+  add("state_or_region", at(row, mapping, "state").toUpperCase(), 64);
+  add("postal_code", at(row, mapping, "zip"), 24);
+  add("date_of_birth", at(row, mapping, "dob"), 64);
   if (age) {
     const n = Number(age);
     if (!Number.isInteger(n) || n < 0 || n > 120) throw new Error("INVALID_AGE");
     profile.age = n;
+  } else if (typeof profile.date_of_birth === "string") {
+    const derived = ageFromDob(profile.date_of_birth);
+    if (derived !== null) profile.age = derived;
   }
-  add("source_label", at(row, mapping, "source"));
-  add("source_timestamp", at(row, mapping, "leadDate"));
+  add("beneficiary_name", at(row, mapping, "beneficiary"), 180);
+  add("beneficiary_relationship", at(row, mapping, "beneficiaryRelationship"), 120);
+  add("requested_coverage", at(row, mapping, "coverage"), 120);
+  add("coverage_notes", at(row, mapping, "coverageNotes"), 500);
+  add("source_label", at(row, mapping, "source"), 120);
+  add("source_tab", at(row, mapping, "sourceTab"), 120);
+  add("source_timestamp", at(row, mapping, "leadDate"), 80);
+  // Keep every other non-empty column as a form answer so the screen pop can show it.
+  if (headers.length) {
+    const mapped = new Set(Object.values(mapping));
+    const answers: Record<string, string> = {};
+    let count = 0;
+    headers.forEach((header, index) => {
+      if (count >= FORM_ANSWER_LIMIT || mapped.has(index)) return;
+      const label = header.trim().slice(0, 120);
+      const value = String(row[index] || "").trim();
+      if (!label || !value) return;
+      answers[label] = value.slice(0, 500);
+      count += 1;
+    });
+    if (count) profile.form_answers = answers;
+  }
   const source = at(row, mapping, "consentSource") || null;
   const timestamp = date(at(row, mapping, "consentTimestamp"));
   const text = at(row, mapping, "consentText") || null;
@@ -194,7 +277,7 @@ export function previewCsv(
   const seen = new Set<string>();
   return rows.slice(1, 10001).map((r, i) => {
     try {
-      const lead = normalizeCsvLead(r, i + 2, mapping);
+      const lead = normalizeCsvLead(r, i + 2, mapping, rows[0]);
       const outcome = seen.has(lead.phoneE164)
         ? "duplicate_file"
         : existingPhones.has(lead.phoneE164)

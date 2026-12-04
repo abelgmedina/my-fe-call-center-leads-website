@@ -15,11 +15,17 @@ const fields: Array<{ key: CsvMappingField; label: string; required?: boolean }>
   { key: "lastName", label: "Last name" },
   { key: "phone", label: "Phone", required: true },
   { key: "email", label: "Email" },
+  { key: "city", label: "City" },
   { key: "state", label: "State" },
   { key: "zip", label: "ZIP" },
   { key: "dob", label: "Date of birth" },
   { key: "age", label: "Age" },
+  { key: "beneficiary", label: "Beneficiary" },
+  { key: "beneficiaryRelationship", label: "Beneficiary relationship" },
+  { key: "coverage", label: "Coverage wanted" },
+  { key: "coverageNotes", label: "Coverage notes" },
   { key: "source", label: "Source" },
+  { key: "sourceTab", label: "Source tab" },
   { key: "leadDate", label: "Lead date" },
   { key: "consentSource", label: "Consent source" },
   { key: "consentTimestamp", label: "Consent timestamp" },
@@ -28,7 +34,7 @@ const fields: Array<{ key: CsvMappingField; label: string; required?: boolean }>
 ];
 type Payload = { mapping: CsvMapping; rows: CsvPreviewRow[]; counts: Record<string, number>; total: number };
 export type ImportAgentOption = { id: string; name: string };
-type Committed = { batchId: string; inserted: number; assignee: string | null };
+type Committed = { batchId: string; inserted: number; existing: number; assignee: string | null };
 const MODE_LABEL = { power3: "3-line Power Dialer", manual: "Manual Dialer", ai: "AI Power Dialer" } as const;
 
 export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] }) {
@@ -44,6 +50,40 @@ export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] })
   const [preview, setPreview] = useState<Payload | null>(null);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sheetUrl, setSheetUrl] = useState("");
+  const [sheetTab, setSheetTab] = useState("");
+
+  function load(text: string, name: string, extra = "") {
+    const rows = parseCsv(text);
+    if (rows.length < 2) throw new Error("The list needs a header row and at least one lead.");
+    setFilename(name);
+    setCsv(text);
+    setHeaders(rows[0]);
+    setMapping(guessCsvMapping(rows[0]));
+    setPreview(null);
+    setCommitted(null);
+    setNotice("Columns auto-mapped" + extra + ". Unmapped columns are kept as form answers on each lead. Confirm or change them, then preview.");
+  }
+
+  async function loadSheetTab() {
+    if (!sheetUrl.trim() || !sheetTab.trim() || busy) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const response = await fetch("/api/command/import/sheet-tab", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: sheetUrl.trim(), tab: sheetTab.trim() }),
+      });
+      const body = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; csv?: string; filename?: string; rows?: number } | null;
+      if (!response.ok || !body?.ok || !body.csv) throw new Error(body?.error || "That sheet tab could not be read.");
+      load(body.csv, body.filename || sheetTab.trim() + ".csv", " from tab “" + sheetTab.trim() + "” (" + (body.rows || 0) + " rows, read-only)");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "That sheet tab could not be read.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function pick(file: File | null) {
     if (!file) return;
@@ -52,16 +92,7 @@ export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] })
       return;
     }
     try {
-      const text = await file.text();
-      const rows = parseCsv(text);
-      if (rows.length < 2) throw new Error("The CSV needs a header row and at least one lead.");
-      setFilename(file.name);
-      setCsv(text);
-      setHeaders(rows[0]);
-      setMapping(guessCsvMapping(rows[0]));
-      setPreview(null);
-      setCommitted(null);
-      setNotice("Columns auto-mapped. Confirm or change them, then preview.");
+      load(await file.text(), file.name);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "That CSV could not be read.");
     }
@@ -98,12 +129,14 @@ export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] })
         setNotice("Preview ready. Review new, duplicate, and invalid rows before committing.");
       } else {
         const inserted = Number(body.result?.inserted ?? body.counts?.new ?? 0);
+        const existing = Number(body.counts?.duplicate_existing ?? 0);
         const assignee = agents.find((a) => a.id === assignTo)?.name || null;
-        setCommitted({ batchId: String(body.batchId || ""), inserted, assignee });
+        setCommitted({ batchId: String(body.batchId || ""), inserted, existing, assignee });
         setListName(filename.replace(/\.csv$/i, "").slice(0, 120) || "Imported leads");
         setListNotice("");
         setNotice(
           "Import committed: " + inserted + " new lead" + (inserted === 1 ? "" : "s") +
+            (existing ? " + " + existing + " already in the CRM (kept as-is)" : "") +
             (assignee ? " assigned to " + assignee : " left unassigned") + ".",
         );
         setCsv("");
@@ -154,7 +187,7 @@ export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] })
           <p className="text-[10px] font-black uppercase tracking-[.16em] text-[var(--primary)]">Owner import</p>
           <h2 className="mt-1 text-lg font-semibold text-[var(--text-primary)]">Import leads</h2>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            CSV only · max 5 MB / 10,000 rows · phone is required. Duplicates skip by default.
+            CSV file or a Google Sheet tab · max 5 MB / 10,000 rows · phone is required. Duplicates are never re-created; existing leads can still go into a dial list.
           </p>
         </div>
         <label className="rounded-md border border-blue-400/35 px-3 py-2 text-xs font-bold text-[var(--primary)] hover:bg-blue-500/10">
@@ -166,6 +199,33 @@ export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] })
             onChange={(e) => void pick(e.target.files?.[0] || null)}
           />
         </label>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs" data-testid="sheet-tab-import">
+        <span className="font-semibold text-[var(--text-secondary)]">Or load a Google Sheet tab:</span>
+        <input
+          aria-label="Google Sheet link"
+          value={sheetUrl}
+          onChange={(e) => setSheetUrl(e.target.value)}
+          placeholder="https://docs.google.com/spreadsheets/d/…"
+          className="min-w-64 flex-1 rounded border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1.5 text-[var(--text-primary)]"
+        />
+        <input
+          aria-label="Sheet tab name"
+          value={sheetTab}
+          onChange={(e) => setSheetTab(e.target.value)}
+          placeholder="Tab name"
+          maxLength={100}
+          className="w-40 rounded border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1.5 text-[var(--text-primary)]"
+        />
+        <button
+          type="button"
+          disabled={busy || !sheetUrl.trim() || !sheetTab.trim()}
+          onClick={() => void loadSheetTab()}
+          className="rounded border border-blue-400/35 px-3 py-1.5 font-bold text-[var(--primary)] disabled:opacity-40"
+        >
+          Load tab
+        </button>
+        <span className="text-[10px] text-[var(--text-muted)]">Read-only: the CRM never writes to your sheet.</span>
       </div>
       {filename ? (
         <>
@@ -228,11 +288,11 @@ export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] })
             {preview ? (
               <button
                 type="button"
-                disabled={busy || !preview.counts.new}
+                disabled={busy || !(preview.counts.new + (preview.counts.duplicate_existing || 0))}
                 onClick={() => void request("/api/command/import/csv/commit")}
                 className="rounded bg-[var(--primary)] px-3 py-1.5 font-bold text-white disabled:opacity-40"
               >
-                Commit {preview.counts.new} new
+                Commit {preview.counts.new} new{preview.counts.duplicate_existing ? " · include " + preview.counts.duplicate_existing + " existing" : ""}
               </button>
             ) : null}
           </div>
@@ -280,11 +340,12 @@ export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] })
           {notice}
         </p>
       ) : null}
-      {committed && committed.inserted > 0 ? (
+      {committed && committed.inserted + committed.existing > 0 ? (
         <div className="mt-4 rounded border border-[var(--border-accent)] bg-[var(--surface-2)] p-3 text-xs">
           <p className="font-semibold text-[var(--text-primary)]">Create a dial list from this import</p>
           <p className="mt-1 text-[var(--text-secondary)]">
-            {committed.inserted} lead{committed.inserted === 1 ? "" : "s"}
+            {committed.inserted + committed.existing} lead{committed.inserted + committed.existing === 1 ? "" : "s"}
+            {committed.existing ? " (" + committed.existing + " already in the CRM)" : ""}
             {committed.assignee ? " · visible to " + committed.assignee : " · owner only until assigned"}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
