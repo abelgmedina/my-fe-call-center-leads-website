@@ -5,7 +5,7 @@ import type { Call, Device } from "@twilio/voice-sdk";
 import { screenPopQuery, screenPopSearch } from "@/lib/command-crm/dialer/screen-pop";
 import { LeadScreenPop, type ScreenPopLead } from "./LeadScreenPop";
 
-type Status = "connecting" | "ready" | "disabled" | "error";
+export type LiveCallStatus = "connecting" | "ready" | "disabled" | "error";
 
 function callParams(call: Call, direction: "inbound" | "outbound"): Record<string, string> {
   const custom = Object.fromEntries(call.customParameters?.entries?.() || []);
@@ -18,10 +18,11 @@ function callParams(call: Call, direction: "inbound" | "outbound"): Record<strin
  * accepted the matching lead's record pops, matched by entry/contact ID
  * (custom parameters) or the caller's number. A live outbound dialer should
  * call `pop(call, "outbound")` on the call's "accept" event the same way.
- * This component never places a call by itself.
+ * It owns the one browser phone (Device); the live dialer receives it through
+ * `onDevice` and places outbound calls with it. This component never places a call itself.
  */
-export function LiveCallScreenPop() {
-  const [status, setStatus] = useState<Status>("connecting");
+export function LiveCallScreenPop({ onDevice, onStatus }: { onDevice?: (device: Device | null) => void; onStatus?: (status: LiveCallStatus) => void } = {}) {
+  const [status, setStatus] = useState<LiveCallStatus>("connecting");
   const [ringing, setRinging] = useState<Call | null>(null);
   const [lead, setLead] = useState<(ScreenPopLead & { contactId?: string }) | null>(null);
   const [unmatched, setUnmatched] = useState<string | null>(null);
@@ -30,6 +31,11 @@ export function LiveCallScreenPop() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const deviceRef = useRef<Device | null>(null);
+  const onDeviceRef = useRef(onDevice);
+  const onStatusRef = useRef(onStatus);
+  onDeviceRef.current = onDevice;
+  onStatusRef.current = onStatus;
+  useEffect(() => onStatusRef.current?.(status), [status]);
 
   const pop = useCallback(async (call: Call, direction: "inbound" | "outbound") => {
     const params = callParams(call, direction);
@@ -82,12 +88,16 @@ export function LiveCallScreenPop() {
       });
       device.on("error", () => setNotice("The browser phone reported an error."));
       await device.register();
-      if (!cancelled) setStatus("ready");
+      if (!cancelled) {
+        setStatus("ready");
+        onDeviceRef.current?.(device);
+      }
     })().catch(() => {
       if (!cancelled) setStatus("error");
     });
     return () => {
       cancelled = true;
+      onDeviceRef.current?.(null);
       deviceRef.current?.destroy();
       deviceRef.current = null;
     };

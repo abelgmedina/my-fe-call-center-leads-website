@@ -163,6 +163,9 @@ test('simulated dialer, AI queue, import and dial-list APIs refuse anonymous cal
     ['POST', '/api/command/import/sheet-tab', { url: '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789', tab: 'Leads' }],
     ['GET', '/api/command/dialer/screen-pop?phone=%2B12025550101', null],
     ['POST', '/api/command/dialer/live-disposition', { contactId: '00000000-0000-4000-8000-000000000000', disposition: 'sold' }],
+    ['GET', '/api/command/dialer/live', null],
+    ['POST', '/api/command/dialer/live', { action: 'start', listId: '00000000-0000-4000-8000-000000000000' }],
+    ['POST', '/api/command/dialer/live', { action: 'next', sessionId: '00000000-0000-4000-8000-000000000000' }],
   ];
   for (const [method, pathname, body] of calls) {
     const response = await fetch(`${baseUrl}${pathname}`, {
@@ -174,6 +177,33 @@ test('simulated dialer, AI queue, import and dial-list APIs refuse anonymous cal
     assert.ok(response.status >= 400, `${method} ${pathname} returned ${response.status}`);
     const json = (await response.json().catch(() => null)) as { ok?: boolean } | null;
     assert.notEqual(json?.ok, true, `${method} ${pathname}`);
+  }
+});
+
+test('live Twilio dialing stays off: token and live dialer refuse, unsigned webhooks dial nothing', async () => {
+  for (const [method, pathname, body] of [
+    ['GET', '/api/twilio/token', null],
+    ['GET', '/api/command/dialer/live', null],
+    ['POST', '/api/command/dialer/live', { action: 'start', listId: '00000000-0000-4000-8000-000000000000' }],
+  ] as Array<[string, string, unknown]>) {
+    const response = await fetch(`${baseUrl}${pathname}`, {
+      method,
+      headers: { 'content-type': 'application/json', cookie: qaCookie },
+      body: body ? JSON.stringify(body) : undefined,
+      redirect: 'manual',
+    });
+    assert.ok([401, 403].includes(response.status), `${method} ${pathname} returned ${response.status}`);
+    const text = await response.text();
+    assert.doesNotMatch(text, /<Dial|"token"/i, `${pathname} must not return a token or TwiML`);
+  }
+  for (const pathname of ['/api/twilio/voice/browser-outbound', '/api/twilio/voice/command-status']) {
+    const response = await fetch(`${baseUrl}${pathname}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ From: 'client:command_11111111-2222-4333-8444-555555555555', To: '+12025550142', CallSid: 'CA' + '0'.repeat(32) }),
+    });
+    assert.ok([400, 403, 503].includes(response.status), `${pathname} returned ${response.status}`);
+    assert.doesNotMatch(await response.text(), /<Dial|<Number/i, `${pathname} must never return a dial instruction without a valid signature`);
   }
 });
 

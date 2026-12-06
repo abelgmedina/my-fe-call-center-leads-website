@@ -6,6 +6,7 @@ import { CommandShell } from './CommandShell';
 import { DurableVoiceView } from './DurableVoiceView';
 import { AgentPortalView } from './AgentPortalView';
 import { SimulatedPowerDialer } from './SimulatedPowerDialer';
+import { LiveDialer } from './LiveDialer';
 import { SimulatedAiQueue } from './SimulatedAiQueue';
 import type { CommandViewProps } from './types';
 import { createDemoWorkspace } from '@/lib/command-crm/preview-fixtures';
@@ -267,7 +268,7 @@ function MessagingPreviewView({ workspace, setWorkspace }: CommandViewProps) {
 }
 
 function DialerView(props: CommandViewProps) {
-  if (!props.demoEnabled) return <SimulatedPowerDialer manual liveMode={props.liveMode} liveDialing={Boolean(props.twilioStatus?.liveDialing)} />;
+  if (!props.demoEnabled) return props.twilioStatus?.liveDialing ? <LiveDialer manual /> : <SimulatedPowerDialer manual liveMode={props.liveMode} />;
   return <DialerPreviewView {...props} />;
 }
 
@@ -290,7 +291,7 @@ function DialerPreviewView({ workspace, setWorkspace }: CommandViewProps) {
 }
 
 function PowerDialerView(props: CommandViewProps) {
-  if (!props.demoEnabled) return <SimulatedPowerDialer liveMode={props.liveMode} liveDialing={Boolean(props.twilioStatus?.liveDialing)} />;
+  if (!props.demoEnabled) return props.twilioStatus?.liveDialing ? <LiveDialer /> : <SimulatedPowerDialer liveMode={props.liveMode} />;
   return <PowerDialerPreviewView {...props} />;
 }
 

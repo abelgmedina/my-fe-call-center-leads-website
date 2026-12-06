@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LeadScreenPop, type ScreenPopLead } from "./LeadScreenPop";
-import { LiveCallScreenPop } from "./LiveCallScreenPop";
 
 type List = { id: string; name: string; mode: "manual" | "power3" | "ai"; status: string };
 type Lead = ScreenPopLead & { entryId: string; contactId: string };
@@ -51,7 +50,7 @@ function toLocalInput(date: Date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-export function SimulatedPowerDialer({ manual = false, liveMode = false, liveDialing = false }: { manual?: boolean; liveMode?: boolean; liveDialing?: boolean }) {
+export function SimulatedPowerDialer({ manual = false, liveMode = false }: { manual?: boolean; liveMode?: boolean }) {
   const mode = manual ? "manual" : "power3";
   const [lists, setLists] = useState<List[]>([]);
   const [selected, setSelected] = useState("");
@@ -342,7 +341,6 @@ export function SimulatedPowerDialer({ manual = false, liveMode = false, liveDia
         </div>
       ) : null}
 
-      {liveDialing ? <LiveCallScreenPop /> : null}
 
       {lead ? (
         <div data-testid="connected-lead">

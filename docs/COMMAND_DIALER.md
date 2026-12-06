@@ -49,3 +49,23 @@ Owner-only. Mapping UI with auto-detect; a single name column handles "First Las
 4. Twilio (env names: TWILIO_ACCOUNT_SID, TWILIO_API_KEY_SID, TWILIO_API_KEY_SECRET, TWILIO_TWIML_APP_SID, TWILIO_CALLER_ID): approved account SID, API key + secret, approved caller-ID number, TwiML App SID, verified public status/cell-leg/dial-status callback URLs, browser Voice token path, A2P registration where messaging is involved, CNAM/STIR-SHAKEN caller identity review, recording/consent disclosures, and a chosen controlled test number.
 5. Bland (env names: BLAND_API_KEY, BLAND_WEBHOOK_SECRET): API key, webhook signing secret, public webhook URL, validated agent transfer number, payload signature/replay test, and handoff/abandonment script.
 6. Prove a one-lane test end-to-end: consent → DNC check → local-time guard → call callback → bridge → disposition → STOP/DNC suppression → attempt/abandon-rate reporting. Do not expand to Power3 until compliance and metrics pass.
+
+## Live Twilio calling (browser, single line)
+
+Live calling is **off** unless all of these are true: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_API_KEY_SID`,
+`TWILIO_API_KEY_SECRET`, `TWILIO_TWIML_APP_SID`, `TWILIO_CALLER_ID` (or `TWILIO_SMS_FROM`) are set, `PUBLIC_BASE_URL` is the https
+app URL, `COMMAND_DIALER_PROVIDER=twilio` and `COMMAND_LIVE_DIALING_ENABLED=true`. Env changes need a new deployment. With any of
+them missing, `/api/twilio/token` and `/api/command/dialer/live` answer 403 `LIVE_DIALING_DISABLED` and the simulated dialer is shown.
+
+Flow: the agent starts a session (`POST /api/command/dialer/live` `start`), `next` claims one lead and runs the guard (consent,
+DNC, terminal disposition, attempt limits, 8am–9pm lead-local time), then the browser phone (`/api/twilio/token`, identity
+`command_<supabase user id>`) calls `device.connect({ sessionId, entryId })`. Twilio requests `/api/twilio/voice/browser-outbound`
+(signature verified); the server re-loads the lead, re-runs the guard, picks the number itself (a browser-supplied `To` is
+ignored), records the attempt + `call_logs` row and returns `<Dial callerId=TWILIO_CALLER_ID>` to the lead. Lead-leg status events
+post to `/api/twilio/voice/command-status` (ringing → answered → completed). Unanswered/busy leads are re-queued automatically; an
+answered call shows the screen pop and stays with the agent until a disposition is saved (DNC / wrong number add suppression).
+Calls are **not recorded**. Parallel (Power3) bridging and voicemail detection are not part of live calling; it is one line, and the
+agent dispositions voicemail manually.
+
+Twilio console: the TwiML app voice URL is `/api/twilio/voice/browser-outbound`; the number's status callback should be
+`/api/twilio/voice/command-status`.
