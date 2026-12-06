@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import twilio from 'twilio';
 import { db } from '@/lib/db';
 import { parseVerifiedTwilioWebhook, publicBaseUrl } from '@/lib/twilio';
+import { getCommandAdminClient } from '@/lib/command-crm/supabase';
+import { INBOUND_BROWSER_TIMEOUT_SECONDS, inboundDialAction, resolveInboundBrowserIdentities } from '@/lib/command-crm/inbound-client';
 
 export const runtime = 'nodejs';
 
@@ -55,17 +57,20 @@ export async function POST(req: Request) {
   // Recording disclosure (CA is two-party consent; keep disclosure first).
   vr.say('This call may be recorded for quality and training.');
 
-  // Direct route: always try Abel first.
-  // Ring browser for ~15s (about 3–4 rings). If missed, /dial-status forwards to cell then busy menu.
+  // Ring the Command owner's browser phone (command_<user id>) for ~15s.
+  // If no browser is registered or the owner cannot be resolved, the legacy
+  // agent_abel identity is used. Missed calls still go to /dial-status, which
+  // forwards to Abel's cell and then the busy menu.
+  const identities = await resolveInboundBrowserIdentities(getCommandAdminClient());
   const dial = vr.dial({
-    timeout: 15,
-    action: `${publicBaseUrl()}/api/twilio/voice/dial-status?attempt=1&agent=abel&callSid=${encodeURIComponent(callSid)}&from=${encodeURIComponent(from)}`,
+    timeout: INBOUND_BROWSER_TIMEOUT_SECONDS,
+    action: inboundDialAction(publicBaseUrl(), callSid, from),
     method: 'POST',
     record: 'record-from-answer',
     recordingStatusCallback: `${publicBaseUrl()}/api/twilio/voice/recording-status`,
     recordingStatusCallbackMethod: 'POST',
   });
-  dial.client('agent_abel');
+  for (const identity of identities) dial.client(identity);
   return xml(vr);
 }
 

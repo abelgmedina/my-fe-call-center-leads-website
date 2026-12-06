@@ -196,7 +196,7 @@ test('live Twilio dialing stays off: token and live dialer refuse, unsigned webh
     const text = await response.text();
     assert.doesNotMatch(text, /<Dial|"token"/i, `${pathname} must not return a token or TwiML`);
   }
-  for (const pathname of ['/api/twilio/voice/browser-outbound', '/api/twilio/voice/command-status']) {
+  for (const pathname of ['/api/twilio/voice/browser-outbound', '/api/twilio/voice/command-status', '/api/twilio/voice/fallback', '/api/twilio/voice/inbound']) {
     const response = await fetch(`${baseUrl}${pathname}`, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
