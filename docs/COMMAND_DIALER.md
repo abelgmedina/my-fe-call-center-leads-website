@@ -69,3 +69,37 @@ agent dispositions voicemail manually.
 
 Twilio console: the TwiML app voice URL is `/api/twilio/voice/browser-outbound`; the number's status callback should be
 `/api/twilio/voice/command-status`.
+
+## Power3 parallel dialing (live, flag-gated)
+
+Flag: `COMMAND_PARALLEL_DIALING_ENABLED=true` (default **off**; also needs the live-dialing switches). With it off,
+the Power Dialer shows the single-line live dialer exactly as before and every parallel endpoint answers 403 / refuses.
+
+How it works:
+
+1. **Start Power3** creates a session (`requested_lines=3`) and the browser phone connects with
+   `{mode: parallel, sessionId}`. `browser-outbound` checks the flag, the session and the agent, records the agent
+   CallSid, and parks the agent in a silent, unrecorded conference `cmd-<sessionId>` (no beep, empty waitUrl,
+   `endConferenceOnExit`).
+2. **Fill** claims leads one at a time with the same server guard as single-line (consent, DNC/suppression,
+   8am–9pm lead-local, daily/total attempt limits, retry gap) and places up to 3 REST calls from `TWILIO_CALLER_ID`
+   with `MachineDetection=Enable`, `AsyncAmd=true` and an async AMD callback. The browser never supplies a number.
+3. **First human wins.** When a lead answers, `/parallel/answer?batch=N` (signed) does one conditional UPDATE on
+   `dialer_sessions_v2.batch_count` (N → N+1). The single winner gets `<Conference>` TwiML in the same response,
+   so the bridge happens as soon as the person answers. After the response, the agent's browser gets a Twilio
+   UserDefinedMessage (entry id only) and the preloaded lead card pops; an SSE stream
+   (`/api/command/dialer/parallel/events`, 250 ms server reads) is the fallback. Other legs are cancelled and
+   re-queued without a penalty gap.
+4. **Abandonment.** Any other answer (agent busy, paused or gone) immediately hears the safe-harbor message:
+   Upline AI / Upline Agent insurance agency, callback (916) 249-0849, "press 9" to be added to the do-not-call list
+   (`suppression_list`, reason `dnc`), then hang-up. It is recorded as `abandoned`.
+5. **Machines.** Async AMD `machine_*`/`fax` on the connected leg → hang up, disposition `voicemail` (No answer/VM),
+   agent freed. On an abandoned leg it is reclassified as voicemail (not an abandonment). No voicemail drop.
+6. **3% guard.** Abandonment rate = abandoned ÷ (bridged + abandoned), parallel attempts, rolling 30 days, per
+   workspace. It is shown on the dialer; above 3% the session drops to 1 line automatically.
+7. **Auto-continue** refills to the effective line count after each disposition / when all lines have ended.
+8. If the agent's conference ends, `/parallel/conference` pauses the session and cancels ringing legs.
+
+All Twilio webhooks are signature-verified. Nothing is recorded. Design note: bridging happens on answer and AMD
+cleans up afterwards, because holding a live person until AMD finishes (often 2–4 s) would itself breach the
+2-second abandonment rule.

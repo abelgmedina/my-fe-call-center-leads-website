@@ -6,6 +6,7 @@ import { CommandShell } from './CommandShell';
 import { DurableVoiceView } from './DurableVoiceView';
 import { AgentPortalView } from './AgentPortalView';
 import { SimulatedPowerDialer } from './SimulatedPowerDialer';
+import { ParallelDialer } from "./ParallelDialer";
 import { LiveDialer } from './LiveDialer';
 import { SimulatedAiQueue } from './SimulatedAiQueue';
 import type { CommandViewProps } from './types';
@@ -291,7 +292,10 @@ function DialerPreviewView({ workspace, setWorkspace }: CommandViewProps) {
 }
 
 function PowerDialerView(props: CommandViewProps) {
-  if (!props.demoEnabled) return props.twilioStatus?.liveDialing ? <LiveDialer /> : <SimulatedPowerDialer liveMode={props.liveMode} />;
+  if (!props.demoEnabled) {
+    if (props.twilioStatus?.liveDialing && props.twilioStatus.parallelDialing) return <ParallelDialer />;
+    return props.twilioStatus?.liveDialing ? <LiveDialer /> : <SimulatedPowerDialer liveMode={props.liveMode} />;
+  }
   return <PowerDialerPreviewView {...props} />;
 }
 

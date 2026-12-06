@@ -107,7 +107,7 @@ test('live dialing needs the provider flag AND the enable flag AND full Twilio c
   const base = {
     TWILIO_ACCOUNT_SID: 'ACx', TWILIO_AUTH_TOKEN: 'x', TWILIO_API_KEY_SID: 'SKx', TWILIO_API_KEY_SECRET: 'x', TWILIO_TWIML_APP_SID: 'APx', TWILIO_CALLER_ID: '+12025550100',
   };
-  assert.deepEqual(commandTwilioStatus(base), { configured: true, liveDialing: false });
+  assert.deepEqual(commandTwilioStatus(base), { configured: true, liveDialing: false, parallelDialing: false });
   assert.equal(commandTwilioStatus({ ...base, COMMAND_DIALER_PROVIDER: 'twilio' }).liveDialing, false);
   assert.equal(commandTwilioStatus({ ...base, COMMAND_LIVE_DIALING_ENABLED: 'true' }).liveDialing, false);
   assert.equal(commandTwilioStatus({ ...base, COMMAND_DIALER_PROVIDER: 'twilio', COMMAND_LIVE_DIALING_ENABLED: 'true' }).liveDialing, true);

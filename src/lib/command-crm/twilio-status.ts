@@ -2,7 +2,7 @@
  * Twilio readiness for the CRM. Pure and value-free: callers get booleans only,
  * never SIDs, numbers, or secrets, so the result is safe to pass to the browser.
  */
-export type CommandTwilioStatus = { configured: boolean; liveDialing: boolean };
+export type CommandTwilioStatus = { configured: boolean; liveDialing: boolean; parallelDialing?: boolean };
 
 type Env = Record<string, string | undefined>;
 
@@ -22,7 +22,9 @@ export function twilioCallerId(env: Env = process.env): string {
 export function commandTwilioStatus(env: Env = process.env): CommandTwilioStatus {
   const configured = REQUIRED_TWILIO_VARS.every((name) => Boolean(env[name]?.trim())) && Boolean(twilioCallerId(env));
   const liveDialing = configured && env.COMMAND_DIALER_PROVIDER === 'twilio' && env.COMMAND_LIVE_DIALING_ENABLED === 'true';
-  return { configured, liveDialing };
+  // Power3 parallel dialing needs live dialing AND its own flag (default off).
+  const parallelDialing = liveDialing && env.COMMAND_PARALLEL_DIALING_ENABLED === 'true';
+  return { configured, liveDialing, parallelDialing };
 }
 
 /** True only when every live-dialing switch is on. Every outbound call path checks this first. */

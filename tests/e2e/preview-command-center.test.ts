@@ -185,6 +185,10 @@ test('live Twilio dialing stays off: token and live dialer refuse, unsigned webh
     ['GET', '/api/twilio/token', null],
     ['GET', '/api/command/dialer/live', null],
     ['POST', '/api/command/dialer/live', { action: 'start', listId: '00000000-0000-4000-8000-000000000000' }],
+    ['GET', '/api/command/dialer/parallel', null],
+    ['POST', '/api/command/dialer/parallel', { action: 'start', listId: '00000000-0000-4000-8000-000000000000' }],
+    ['POST', '/api/command/dialer/parallel', { action: 'fill', sessionId: '00000000-0000-4000-8000-000000000000' }],
+    ['GET', '/api/command/dialer/parallel/events?sessionId=00000000-0000-4000-8000-000000000000', null],
   ] as Array<[string, string, unknown]>) {
     const response = await fetch(`${baseUrl}${pathname}`, {
       method,
@@ -196,14 +200,18 @@ test('live Twilio dialing stays off: token and live dialer refuse, unsigned webh
     const text = await response.text();
     assert.doesNotMatch(text, /<Dial|"token"/i, `${pathname} must not return a token or TwiML`);
   }
-  for (const pathname of ['/api/twilio/voice/browser-outbound', '/api/twilio/voice/command-status', '/api/twilio/voice/fallback', '/api/twilio/voice/inbound']) {
+  for (const pathname of [
+    '/api/twilio/voice/browser-outbound', '/api/twilio/voice/command-status', '/api/twilio/voice/fallback', '/api/twilio/voice/inbound',
+    '/api/twilio/voice/parallel/answer?batch=0', '/api/twilio/voice/parallel/amd', '/api/twilio/voice/parallel/status',
+    '/api/twilio/voice/parallel/optout', '/api/twilio/voice/parallel/conference',
+  ]) {
     const response = await fetch(`${baseUrl}${pathname}`, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ From: 'client:command_11111111-2222-4333-8444-555555555555', To: '+12025550142', CallSid: 'CA' + '0'.repeat(32) }),
+      body: new URLSearchParams({ From: 'client:command_11111111-2222-4333-8444-555555555555', To: '+12025550142', CallSid: 'CA' + '0'.repeat(32), mode: 'parallel', sessionId: '00000000-0000-4000-8000-000000000000', AnsweredBy: 'human', Digits: '9' }),
     });
     assert.ok([400, 403, 503].includes(response.status), `${pathname} returned ${response.status}`);
-    assert.doesNotMatch(await response.text(), /<Dial|<Number/i, `${pathname} must never return a dial instruction without a valid signature`);
+    assert.doesNotMatch(await response.text(), /<Dial|<Number|<Conference/i, `${pathname} must never return a dial or conference instruction without a valid signature`);
   }
 });
 

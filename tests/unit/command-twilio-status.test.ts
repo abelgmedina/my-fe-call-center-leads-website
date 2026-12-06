@@ -19,8 +19,8 @@ test('caller ID prefers TWILIO_CALLER_ID and falls back to TWILIO_SMS_FROM', () 
 });
 
 test('configured needs every Twilio var plus a caller ID; live dialing stays off without both flags', () => {
-  assert.deepEqual(commandTwilioStatus(base), { configured: true, liveDialing: false });
-  assert.deepEqual(commandTwilioStatus({ ...base, TWILIO_CALLER_ID: undefined, TWILIO_SMS_FROM: '+15005550001' }), { configured: true, liveDialing: false });
+  assert.deepEqual(commandTwilioStatus(base), { configured: true, liveDialing: false, parallelDialing: false });
+  assert.deepEqual(commandTwilioStatus({ ...base, TWILIO_CALLER_ID: undefined, TWILIO_SMS_FROM: '+15005550001' }), { configured: true, liveDialing: false, parallelDialing: false });
   for (const name of Object.keys(base)) {
     assert.equal(commandTwilioStatus({ ...base, [name]: '' }).configured, false, name);
   }
@@ -33,9 +33,20 @@ test('configured needs every Twilio var plus a caller ID; live dialing stays off
 
 test('status exposes booleans only, never values', () => {
   const status = commandTwilioStatus({ ...base, COMMAND_DIALER_PROVIDER: 'twilio', COMMAND_LIVE_DIALING_ENABLED: 'true' });
-  assert.deepEqual(Object.keys(status).sort(), ['configured', 'liveDialing']);
+  assert.deepEqual(Object.keys(status).sort(), ['configured', 'liveDialing', 'parallelDialing']);
   for (const value of Object.values(status)) assert.equal(typeof value, 'boolean');
   const json = JSON.stringify(status);
   for (const secret of Object.values(base)) assert.equal(json.includes(secret), false);
   assert.equal(LIVE_DIALING_DISABLED.error, 'LIVE_DIALING_DISABLED');
+});
+
+test('parallel dialing needs live dialing AND COMMAND_PARALLEL_DIALING_ENABLED=true (default off)', () => {
+  const live = { ...base, COMMAND_DIALER_PROVIDER: 'twilio', COMMAND_LIVE_DIALING_ENABLED: 'true' };
+  assert.equal(commandTwilioStatus(live).parallelDialing, false);
+  assert.equal(commandTwilioStatus({ ...live, COMMAND_PARALLEL_DIALING_ENABLED: '1' }).parallelDialing, false);
+  assert.equal(commandTwilioStatus({ ...base, COMMAND_PARALLEL_DIALING_ENABLED: 'true' }).parallelDialing, false);
+  assert.equal(commandTwilioStatus({ ...live, COMMAND_PARALLEL_DIALING_ENABLED: 'true' }).parallelDialing, true);
+  // Single-line live dialing is unchanged by the parallel flag.
+  assert.equal(commandTwilioStatus({ ...live, COMMAND_PARALLEL_DIALING_ENABLED: 'true' }).liveDialing, true);
+  assert.equal(commandTwilioStatus(live).liveDialing, true);
 });
