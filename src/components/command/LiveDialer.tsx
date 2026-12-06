@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Call, Device } from "@twilio/voice-sdk";
 import { LiveCallScreenPop, type LiveCallStatus } from "./LiveCallScreenPop";
 import { LeadScreenPop, type ScreenPopLead } from "./LeadScreenPop";
+import { liveScreenPopStatus, type LivePopPhase } from "@/lib/command-crm/dialer/live-pop";
 
 type List = { id: string; name: string; mode: "manual" | "power3" | "ai"; status: string };
 type Lead = ScreenPopLead & { entryId: string; contactId: string };
@@ -21,9 +22,9 @@ type LiveState = {
 };
 
 const LINE_TEXT: Record<string, string> = {
-  dialing: "Connecting your browser phone…",
-  ringing: "Ringing the lead…",
-  bridged: "Lead answered",
+  dialing: "Dialing…",
+  ringing: "Ringing",
+  bridged: "Connected",
   no_answer: "No answer. The lead was re-queued.",
   busy: "Busy. The lead was re-queued.",
 };
@@ -48,6 +49,7 @@ export function LiveDialer({ manual = false }: { manual?: boolean }) {
   const [device, setDevice] = useState<Device | null>(null);
   const [phone, setPhone] = useState<LiveCallStatus>("connecting");
   const [muted, setMuted] = useState(false);
+  const [phase, setPhase] = useState<LivePopPhase>(null);
   const callRef = useRef<Call | null>(null);
   const sessionRef = useRef<string | null>(null);
   const placedRef = useRef<string | null>(null);
@@ -78,7 +80,8 @@ export function LiveDialer({ manual = false }: { manual?: boolean }) {
       .catch(() => undefined);
   }, [mode, apply]);
 
-  // Poll call progress (ringing → answered → ended) written by Twilio's status callbacks.
+  // Occasional refresh for automatic no-answer / busy (written by Twilio
+  // callbacks). The lead card and Connected status do not wait on this.
   useEffect(() => {
     const id = window.setInterval(() => {
       if (!sessionRef.current || busy) return;
@@ -88,7 +91,7 @@ export function LiveDialer({ manual = false }: { manual?: boolean }) {
           if (r.ok && b?.session) setState((prev) => ({ ...b, decisions: prev?.decisions, needsAcknowledgement: prev?.needsAcknowledgement, emptyQueue: prev?.emptyQueue, dial: undefined }));
         })
         .catch(() => undefined);
-    }, 1500);
+    }, 4000);
     return () => window.clearInterval(id);
   }, [busy]);
 
@@ -116,15 +119,19 @@ export function LiveDialer({ manual = false }: { manual?: boolean }) {
       return;
     }
     placedRef.current = entryId;
+    setPhase("dialing");
     try {
       const call = await device.connect({ params: { sessionId, entryId, ...(ack ? { ack: "1" } : {}) } });
       callRef.current = call;
       setMuted(false);
+      call.on("ringing", () => setPhase((current) => (current === "connected" ? current : "ringing")));
+      call.on("accept", () => setPhase("connected"));
       call.on("disconnect", () => { callRef.current = null; });
       call.on("error", () => setNotice("The call reported an error."));
     } catch {
       setNotice("The call could not start. Check microphone access.");
       placedRef.current = null;
+      setPhase(null);
       await post({ action: "skip", sessionId, entryId });
     }
   }, [device, post]);
@@ -132,7 +139,10 @@ export function LiveDialer({ manual = false }: { manual?: boolean }) {
   async function dialNext(ackEntryId?: string) {
     if (!state?.session) return;
     const next = await post({ action: "next", sessionId: state.session.id, acknowledgeEntryId: ackEntryId });
-    if (next?.dial) await place(state.session.id, next.dial.entryId, Boolean(ackEntryId));
+    if (next?.dial) {
+      setPhase("dialing");
+      await place(state.session.id, next.dial.entryId, Boolean(ackEntryId));
+    }
   }
 
   async function start() {
@@ -140,7 +150,10 @@ export function LiveDialer({ manual = false }: { manual?: boolean }) {
     const started = await post({ action: "start", listId: selected });
     if (!started?.session) return;
     const next = await post({ action: "next", sessionId: started.session.id });
-    if (next?.dial) await place(started.session.id, next.dial.entryId, false);
+    if (next?.dial) {
+      setPhase("dialing");
+      await place(started.session.id, next.dial.entryId, false);
+    }
   }
 
   async function dispose(value: string) {
@@ -154,11 +167,17 @@ export function LiveDialer({ manual = false }: { manual?: boolean }) {
     if (!next) return;
     callRef.current?.disconnect();
     placedRef.current = null;
+    setPhase(null);
     setNote("");
     setCallbackAt("");
     if (autoNext && next.session?.status === "active") {
       const following = await post({ action: "next", sessionId });
-      if (following?.dial) await place(sessionId, following.dial.entryId, false);
+      if (following?.dial) {
+        setPhase("dialing");
+        await place(sessionId, following.dial.entryId, false);
+      } else {
+        setPhase(null);
+      }
     }
   }
 
@@ -166,20 +185,25 @@ export function LiveDialer({ manual = false }: { manual?: boolean }) {
     if (!state?.session || !state.line?.entryId) return;
     callRef.current?.disconnect();
     placedRef.current = null;
+    setPhase(null);
     await post({ action: "skip", sessionId: state.session.id, entryId: state.line.entryId });
   }
 
   async function control(action: "pause" | "resume" | "stop") {
     if (!state?.session) return;
-    if (action !== "resume") callRef.current?.disconnect();
+    if (action !== "resume") {
+      callRef.current?.disconnect();
+      setPhase(null);
+    }
     await post({ action, sessionId: state.session.id });
   }
 
   const session = state?.session && ["active", "paused"].includes(state.session.status) ? state.session : null;
   const lineState = state?.line?.state || "idle";
   const onLine = Boolean(state?.line?.entryId) && !["idle", "completed"].includes(lineState);
-  const answered = lineState === "bridged" && state?.lead;
   const endedUnanswered = lineState === "no_answer" || lineState === "busy";
+  const popStatus = state?.lead ? liveScreenPopStatus(phase, lineState) : null;
+  const connected = popStatus === "Connected";
   const ack = state?.needsAcknowledgement || null;
   const counts = state?.counts;
 
@@ -223,7 +247,7 @@ export function LiveDialer({ manual = false }: { manual?: boolean }) {
 
           {onLine ? (
             <div data-testid="live-line" className="flex flex-wrap items-center gap-3 rounded border border-[var(--border-accent)] p-3 text-sm">
-              <span className="font-semibold text-[var(--text-primary)]">{state?.lead?.name ? `${state.lead.name} · ` : ""}{LINE_TEXT[lineState] || lineState}</span>
+              <span className="font-semibold text-[var(--text-primary)]">{state?.lead?.name ? `${state.lead.name} · ` : ""}{popStatus || LINE_TEXT[lineState] || lineState}</span>
               <span className="ml-auto flex gap-2">
                 {callRef.current ? (
                   <>
@@ -231,7 +255,7 @@ export function LiveDialer({ manual = false }: { manual?: boolean }) {
                     <button type="button" onClick={() => callRef.current?.disconnect()} className="rounded bg-[var(--danger)] px-3 py-1.5 text-xs font-bold text-white">Hang up</button>
                   </>
                 ) : null}
-                {lineState !== "bridged" ? <button type="button" disabled={busy} onClick={() => void skipCurrent()} className="rounded border border-[var(--border)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)]">Cancel lead</button> : null}
+                {!connected ? <button type="button" disabled={busy} onClick={() => void skipCurrent()} className="rounded border border-[var(--border)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)]">Cancel lead</button> : null}
               </span>
             </div>
           ) : (
@@ -261,8 +285,8 @@ export function LiveDialer({ manual = false }: { manual?: boolean }) {
         </div>
       )}
 
-      {answered && state?.lead ? (
-        <LeadScreenPop lead={state.lead} status="Live call" note={note} onNote={setNote} callbackAt={callbackAt} onCallbackAt={setCallbackAt} onDisposition={(v) => void dispose(v)} busy={busy} />
+      {popStatus && state?.lead ? (
+        <LeadScreenPop lead={state.lead} status={popStatus} note={note} onNote={setNote} callbackAt={callbackAt} onCallbackAt={setCallbackAt} onDisposition={(v) => void dispose(v)} busy={busy} />
       ) : null}
       {notice ? <p role="status" className="text-xs text-[var(--text-secondary)]">{notice}</p> : null}
     </section>

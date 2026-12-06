@@ -114,3 +114,24 @@ test('live dialing needs the provider flag AND the enable flag AND full Twilio c
   assert.equal(commandTwilioStatus({ COMMAND_DIALER_PROVIDER: 'twilio', COMMAND_LIVE_DIALING_ENABLED: 'true' }).liveDialing, false);
   assert.equal(twilioCallerId({ TWILIO_CALLER_ID: ' +12025550100 ', TWILIO_SMS_FROM: '+12025550111' }), '+12025550100');
 });
+
+import { liveScreenPopStatus } from '../../src/lib/command-crm/dialer/live-pop';
+
+test('screen pop status is immediate from the claim or Voice SDK, and never waits on a poll', () => {
+  // Claimed / connect started: show the card as Dialing… right away.
+  assert.equal(liveScreenPopStatus('dialing', 'dialing'), 'Dialing…');
+  assert.equal(liveScreenPopStatus('dialing', 'idle'), 'Dialing…');
+  assert.equal(liveScreenPopStatus(null, 'dialing'), 'Dialing…');
+  assert.equal(liveScreenPopStatus('ringing', 'dialing'), 'Ringing');
+  assert.equal(liveScreenPopStatus(null, 'ringing'), 'Ringing');
+  // Connected on Voice SDK accept even if the line has not been polled yet.
+  assert.equal(liveScreenPopStatus('connected', 'dialing'), 'Connected');
+  assert.equal(liveScreenPopStatus('connected', 'ringing'), 'Connected');
+  // Or on the first bridged status, without a local accept event.
+  assert.equal(liveScreenPopStatus('ringing', 'bridged'), 'Connected');
+  assert.equal(liveScreenPopStatus(null, 'bridged'), 'Connected');
+  // After a miss, hide the card.
+  assert.equal(liveScreenPopStatus('dialing', 'no_answer'), null);
+  assert.equal(liveScreenPopStatus('ringing', 'busy'), null);
+  assert.equal(liveScreenPopStatus(null, 'idle'), null);
+});
