@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { CommandAuthError, requireCommandIdentity, requireCommandOwner } from '@/lib/command-crm/auth';
+import { CommandAuthError, requireCommandIdentity, requireCommandImportIdentity } from '@/lib/command-crm/auth';
 import { parseCsv } from '@/lib/command-crm/csv-import';
 import { parseSheetTabRef, publicSheetCsvUrl, sheetTabRange, sheetValuesToCsv, SHEET_TAB_MAX_ROWS, SOURCE_TAB_HEADER } from '@/lib/command-crm/sheet-source';
 import { hostedSheetsConfiguration, isHostedSheetsError, sheetsJson } from '@/lib/hosted-sheets';
@@ -25,7 +25,7 @@ async function readPublicCsv(url: string, tab: string) {
 }
 
 /**
- * Owner-only, read-only: loads one Google Sheet tab and returns it as CSV text
+ * Agent-safe, read-only: loads one Google Sheet tab and returns it as CSV text
  * so the existing CSV preview → commit → dial list flow handles mapping and
  * dedupe. This route never writes to the sheet.
  */
@@ -33,7 +33,7 @@ export async function POST(request: Request) {
   try {
     const ref = parseSheetTabRef(await request.json().catch(() => null));
     if (!ref) return fail(400, 'Enter a Google Sheet link and the tab name.');
-    requireCommandOwner(await requireCommandIdentity());
+    requireCommandImportIdentity(await requireCommandIdentity());
 
     let result: { csv: string; rows: number };
     let via: 'service_account' | 'shared_link';

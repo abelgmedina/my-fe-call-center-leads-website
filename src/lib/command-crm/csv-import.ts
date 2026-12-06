@@ -7,6 +7,7 @@ export type CsvMappingField =
   | "fullName"
   | "phone"
   | "email"
+  | "address"
   | "city"
   | "state"
   | "zip"
@@ -101,6 +102,7 @@ const aliases: Record<CsvMappingField, string[]> = {
   fullName: ["full name", "name", "full_name"],
   phone: ["phone", "phone number", "phone_number", "mobile", "cell"],
   email: ["email", "email address", "email_address"],
+  address: ["address", "street address", "street", "mailing address"],
   city: ["city", "town"],
   state: ["state", "state or region", "state_or_region"],
   zip: ["zip", "zip code", "zipcode", "postal code", "postal_code"],
@@ -216,6 +218,7 @@ export function normalizeCsvLead(row: string[], sourceRow: number, mapping: CsvM
   const add = (k: string, v: string, max = 240) => {
     if (v) profile[k] = v.slice(0, max);
   };
+  add("address", at(row, mapping, "address"), 240);
   add("city", at(row, mapping, "city"), 120);
   add("state_or_region", at(row, mapping, "state").toUpperCase(), 64);
   add("postal_code", at(row, mapping, "zip"), 24);

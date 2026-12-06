@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { PdfLeadImport } from "./PdfLeadImport";
 import {
   guessCsvMapping,
   parseCsv,
@@ -15,6 +16,7 @@ const fields: Array<{ key: CsvMappingField; label: string; required?: boolean }>
   { key: "lastName", label: "Last name" },
   { key: "phone", label: "Phone", required: true },
   { key: "email", label: "Email" },
+  { key: "address", label: "Address" },
   { key: "city", label: "City" },
   { key: "state", label: "State" },
   { key: "zip", label: "ZIP" },
@@ -37,8 +39,9 @@ export type ImportAgentOption = { id: string; name: string };
 type Committed = { batchId: string; inserted: number; existing: number; assignee: string | null };
 const MODE_LABEL = { power3: "3-line Power Dialer", manual: "Manual Dialer", ai: "AI Power Dialer" } as const;
 
-export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] }) {
+export function CsvLeadImport({ agents = [], isOwner = false }: { agents?: ImportAgentOption[]; isOwner?: boolean }) {
   const [assignTo, setAssignTo] = useState("");
+  const [directMail, setDirectMail] = useState(false);
   const [committed, setCommitted] = useState<Committed | null>(null);
   const [listName, setListName] = useState("");
   const [listMode, setListMode] = useState<keyof typeof MODE_LABEL>("power3");
@@ -77,6 +80,7 @@ export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] })
       });
       const body = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; csv?: string; filename?: string; rows?: number } | null;
       if (!response.ok || !body?.ok || !body.csv) throw new Error(body?.error || "That sheet tab could not be read.");
+      setDirectMail(false);
       load(body.csv, body.filename || sheetTab.trim() + ".csv", " from tab “" + sheetTab.trim() + "” (" + (body.rows || 0) + " rows, read-only)");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "That sheet tab could not be read.");
@@ -85,8 +89,15 @@ export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] })
     }
   }
 
+  function loadPdfReview(text: string, name: string) {
+    setDirectMail(true);
+    load(text, name, " from a reviewed direct-mail PDF");
+    setListMode("manual");
+  }
+
   async function pick(file: File | null) {
     if (!file) return;
+    setDirectMail(false);
     if (file.size > 5 * 1024 * 1024) {
       setNotice("CSV files are limited to 5 MB.");
       return;
@@ -114,7 +125,7 @@ export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] })
       const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ csv, filename, mapping, ...(url.endsWith("/commit") && assignTo ? { assignProfileId: assignTo } : {}) }),
+        body: JSON.stringify({ csv, filename, mapping, ...(url.endsWith("/commit") && isOwner && assignTo ? { assignProfileId: assignTo } : {}) }),
       });
       const body = (await response.json().catch(() => null)) as Payload & {
         ok?: boolean;
@@ -130,7 +141,7 @@ export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] })
       } else {
         const inserted = Number(body.result?.inserted ?? body.counts?.new ?? 0);
         const existing = Number(body.counts?.duplicate_existing ?? 0);
-        const assignee = agents.find((a) => a.id === assignTo)?.name || null;
+        const assignee = isOwner ? agents.find((a) => a.id === assignTo)?.name || null : "you";
         setCommitted({ batchId: String(body.batchId || ""), inserted, existing, assignee });
         setListName(filename.replace(/\.csv$/i, "").slice(0, 120) || "Imported leads");
         setListNotice("");
@@ -164,13 +175,13 @@ export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] })
           name: listName.trim() || "Imported leads",
           mode: listMode,
           importBatchId: committed.batchId,
-          agentProfileIds: assignTo ? [assignTo] : [],
+          agentProfileIds: isOwner && assignTo ? [assignTo] : [],
         }),
       });
       const body = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; entryCount?: number } | null;
       if (!response.ok || !body?.ok) throw new Error(body?.error || "The dial list could not be created.");
       setListNotice(
-        "Dial list ready: " + (body.entryCount || 0) + " leads in the " + MODE_LABEL[listMode] + ". Open that tab to start a simulated session.",
+        "Dial list ready: " + (body.entryCount || 0) + " leads in the " + MODE_LABEL[listMode] + ". Open the matching dialer to begin a " + (listMode === "manual" ? "manual click-to-dial workflow" : "calling workflow") + ".",
       );
       setCommitted(null);
     } catch (error) {
@@ -184,10 +195,10 @@ export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] })
     <section data-testid="csv-lead-import" className="rounded-lg border border-blue-400/25 bg-blue-500/[.045] p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-[10px] font-black uppercase tracking-[.16em] text-[var(--primary)]">Owner import</p>
+          <p className="text-[10px] font-black uppercase tracking-[.16em] text-[var(--primary)]">Lead import</p>
           <h2 className="mt-1 text-lg font-semibold text-[var(--text-primary)]">Import leads</h2>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            CSV file or a Google Sheet tab · max 5 MB / 10,000 rows · phone is required. Duplicates are never re-created; existing leads can still go into a dial list.
+            CSV, shared Google Sheet tab, or direct-mail PDF · CSV/Sheets max 5 MB / 10,000 rows · phone is required. Duplicates are never re-created.
           </p>
         </div>
         <label className="rounded-md border border-blue-400/35 px-3 py-2 text-xs font-bold text-[var(--primary)] hover:bg-blue-500/10">
@@ -200,6 +211,7 @@ export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] })
           />
         </label>
       </div>
+      <PdfLeadImport onReady={loadPdfReview} />
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs" data-testid="sheet-tab-import">
         <span className="font-semibold text-[var(--text-secondary)]">Or load a Google Sheet tab:</span>
         <input
@@ -225,7 +237,7 @@ export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] })
         >
           Load tab
         </button>
-        <span className="text-[10px] text-[var(--text-muted)]">Read-only: the CRM never writes to your sheet.</span>
+        <span className="text-[10px] text-[var(--text-muted)]">Read-only: the CRM never writes. If it is not shared with the CRM service account, set Google Sheets to “Anyone with the link · Viewer”.</span>
       </div>
       {filename ? (
         <>
@@ -269,7 +281,7 @@ export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] })
             >
               {busy ? "Working…" : "Preview import"}
             </button>
-            <label className="flex items-center gap-2">
+            {isOwner ? <label className="flex items-center gap-2">
               <span>Assign to</span>
               <select
                 aria-label="Assign imported leads to agent"
@@ -278,13 +290,9 @@ export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] })
                 className="rounded border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1.5 text-[var(--text-primary)]"
               >
                 <option value="">Unassigned (owner pool)</option>
-                {agents.map((agent) => (
-                  <option key={agent.id} value={agent.id}>
-                    {agent.name}
-                  </option>
-                ))}
+                {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
               </select>
-            </label>
+            </label> : <span className="font-medium text-[var(--text-secondary)]">Imported leads are assigned to you.</span>}
             {preview ? (
               <button
                 type="button"
@@ -362,10 +370,8 @@ export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] })
               onChange={(e) => setListMode(e.target.value as keyof typeof MODE_LABEL)}
               className="rounded border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1.5 text-[var(--text-primary)]"
             >
-              {(Object.keys(MODE_LABEL) as Array<keyof typeof MODE_LABEL>).map((mode) => (
-                <option key={mode} value={mode}>
-                  {MODE_LABEL[mode]}
-                </option>
+              {(Object.keys(MODE_LABEL) as Array<keyof typeof MODE_LABEL>).filter((mode) => !directMail || mode === "manual").map((mode) => (
+                <option key={mode} value={mode}>{MODE_LABEL[mode]}{mode === "manual" ? " · human click-to-dial" : ""}</option>
               ))}
             </select>
             <button
@@ -377,6 +383,7 @@ export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] })
               Create dial list
             </button>
           </div>
+          {directMail ? <p className="mt-2 text-[10px] leading-4 text-amber-200">Direct-mail leads default to no autodial consent. They may be used only in a Manual Dialer list with a human acknowledgement; Power3 and AI dialers remain blocked until documented consent is added.</p> : null}
         </div>
       ) : null}
       {listNotice ? (

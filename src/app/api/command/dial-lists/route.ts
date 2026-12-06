@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { CommandAuthError, requireCommandIdentity, requireCommandOwner } from "@/lib/command-crm/auth";
+import { CommandAuthError, requireCommandIdentity, requireCommandImportIdentity } from "@/lib/command-crm/auth";
 import { getCommandAdminClient } from "@/lib/command-crm/supabase";
+import { agentOwnedContactIds, dialListProfiles } from "@/lib/command-crm/agent-import-policy";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "no-store" };
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
     const name = typeof body?.name === "string" ? body.name.trim().slice(0, 160) : "";
     const mode = body?.mode;
     if (!name || !["manual", "power3", "ai"].includes(String(mode))) throw new Error("INVALID_LIST");
-    const identity = requireCommandOwner(await requireCommandIdentity());
+    const identity = requireCommandImportIdentity(await requireCommandIdentity());
     const batch = uuid(body?.importBatchId);
     const contacts = Array.isArray(body?.contactIds)
       ? body!.contactIds
@@ -64,9 +65,12 @@ export async function POST(request: Request) {
     if (!batch && !contacts.length) throw new Error("LIST_SOURCE_REQUIRED");
     const admin = getCommandAdminClient();
     if (!admin) throw new CommandAuthError("CONFIGURATION");
-    const profiles = Array.isArray(body?.agentProfileIds)
+    // An agent-created list is always assigned only to that agent. Owner list
+    // assignment remains explicit and may target the owner pool (no profiles).
+    const requestedProfiles = Array.isArray(body?.agentProfileIds)
       ? [...new Set(body!.agentProfileIds.map(uuid).filter((v): v is string => Boolean(v)))].slice(0, 100)
       : [];
+    const profiles = dialListProfiles(identity.role, identity.profileId, requestedProfiles);
     if (profiles.length) {
       const { data: valid, error } = await admin
         .from("agent_profiles")
@@ -78,8 +82,20 @@ export async function POST(request: Request) {
     }
     let contactIds: string[] = [];
     if (batch) {
-      // New leads plus leads that already existed (matched by phone at commit or
-      // preview), so re-uploading a list still loads every lead into the dialer.
+      // Agents may create lists only from their own import batches. A guessed
+      // batch UUID must never disclose or queue another member's leads.
+      if (identity.role !== "owner") {
+        const { data: ownedBatch, error: batchError } = await admin
+          .from("command_import_batches")
+          .select("id")
+          .eq("id", batch)
+          .eq("workspace_id", identity.workspaceId)
+          .eq("created_by", identity.userId)
+          .maybeSingle();
+        if (batchError) throw new Error("BATCH_READ_FAILED");
+        if (!ownedBatch) throw new DialListError("That import batch is not available.");
+      }
+      // New leads plus only the importing agent's own existing matches.
       const { data, error } = await admin
         .from("command_import_leads")
         .select("contact_id,phone_e164,outcome")
@@ -115,6 +131,20 @@ export async function POST(request: Request) {
         if (error) throw new Error("CONTACT_READ_FAILED");
         contactIds.push(...(data || []).map((x: { id: string }) => x.id));
       }
+    }
+    if (identity.role !== "owner") {
+      const allowed = new Set<string>();
+      for (let i = 0; i < contactIds.length; i += 500) {
+        const { data, error } = await admin
+          .from("command_lead_assignments")
+          .select("contact_id")
+          .eq("workspace_id", identity.workspaceId)
+          .eq("agent_profile_id", identity.profileId!)
+          .in("contact_id", contactIds.slice(i, i + 500));
+        if (error) throw new Error("ASSIGNMENT_READ_FAILED");
+        for (const row of (data || []) as Array<{ contact_id: string }>) allowed.add(row.contact_id);
+      }
+      contactIds = agentOwnedContactIds(contactIds, allowed);
     }
     if (!contactIds.length) throw new DialListError("No leads were found for this dial list.");
     const { data: list, error: listError } = await admin

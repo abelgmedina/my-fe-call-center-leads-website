@@ -8,7 +8,7 @@ Real provider classes are intentionally shape-only. They throw unless all of the
 
 ## Data and authorization
 
-Migrations 0016_command_dialer_preview.sql, 0017_command_dialer_claims_preview.sql and 0018_command_dialer_defer_and_dedupe.sql introduce owner-created CSV-import batches, normalized import staging, consent evidence, workspace suppression records, dial lists/entries, attempts, and persistent simulated sessions/lines. Browser roles get select-only RLS: owners see their agency; assigned agents see only lists assigned to them and contacts they already may read. Mutations are service-role server workflows after requireCommandIdentity; no browser write policy exists.
+Migrations 0016_command_dialer_preview.sql, 0017_command_dialer_claims_preview.sql and 0018_command_dialer_defer_and_dedupe.sql introduce CSV-import batches, normalized import staging, consent evidence, workspace suppression records, dial lists/entries, attempts, and persistent simulated sessions/lines. Browser roles get select-only RLS: owners see their agency; assigned agents see only lists assigned to them and contacts they already may read. Mutations are service-role server workflows after requireCommandIdentity; no browser write policy exists.
 
 CSV commit is idempotent by batch key and uses command_commit_csv_import, not command_ingest_lead (which is intentionally not used because its legacy payload digest dependency is out of scope). It inserts normalized contacts, assignments, and consent evidence in a transaction. Files must remain ≤5 MB / 10,000 rows; server validation must repeat phone/email/date/mapping validation.
 
@@ -37,9 +37,13 @@ Time zones (`lead-timezones.ts`): all 50 states, DC, PR, VI, GU, MP, AS; USPS 3-
 
 For rehearsal outside calling hours, a simulated session (and the simulated AI queue) may carry a **practice clock**: the guard evaluates against practice-start + real elapsed time. It is accepted only for the simulated provider, never when `VERCEL_ENV=production`, and only within ±14 days of now (also enforced in SQL). Real providers always use the wall clock.
 
-## CSV import
+## Lead import
 
-Owner-only. Mapping UI with auto-detect; a single name column handles "First Last", "Last, First", and suffixes. Phones normalize to E.164; duplicates are detected in-file and against existing contacts (app-level normalization plus, since 0018, the SQL commit compares US numbers on their last 10 digits so legacy rows saved without +1 are not duplicated). The owner can assign the whole import to an agent (validated to be in the agency) and then create a manual, Power3, or AI dial list from the batch; the list is shared with that agent.
+Approved agents can import CSV, one Google Sheet tab, or reviewed direct-mail PDFs. Mapping auto-detect handles a single name column as "First Last", "Last, First", and suffixes. Phones normalize to E.164; duplicates are detected in-file and against existing contacts (app-level normalization plus, since 0018, the SQL commit compares US numbers on their last 10 digits so legacy rows saved without +1 are not duplicated). An agent's API request is pinned server-side to their profile: it cannot assign to the owner pool/another agent, create a list from another user's batch, or add a contact not assigned to that agent. A duplicate that belongs to someone else is reported only as "already in the CRM" and is never staged or added to that agent's list. Owners retain explicit assignment controls.
+
+The tab loader reads a Google Sheet through the hosted service account when configured; otherwise it uses Google’s read-only public CSV endpoint. For that fallback, the sheet must be **Anyone with the link · Viewer**. The CRM never writes to Sheets.
+
+PDF extraction is local browser PDF text extraction with free client-side Tesseract OCR for scanned pages; every page has an editable review row and optional thumbnail before it reaches the normal CSV preview/commit path. `COMMAND_PDF_AI_EXTRACT_ENABLED` defaults off and currently exposes only an inert adapter seam—there is no paid vision API/key wiring. PDF/direct-mail imports emit no consent evidence, default source to `Direct mail · <file name>`, and only offer a Manual Dialer list. The existing guard requires a human acknowledgement for a manual call and blocks Power3/AI without consent.
 
 ## Exact go-live checklist (not authorized by this preview)
 

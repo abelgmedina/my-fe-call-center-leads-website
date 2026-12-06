@@ -20,9 +20,11 @@
     "@twilio/voice-sdk": "^2.18.0",
     "better-sqlite3": "^12.6.2",
     "next": "16.1.6",
+    "pdfjs-dist": "^6.5.438",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "resend": "^6.12.0",
+    "tesseract.js": "^7.0.0",
     "twilio": "^5.12.2"
   },
   "devDependencies": {

@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { CommandAuthError, requireCommandIdentity, requireCommandOwner } from "@/lib/command-crm/auth";
+import { CommandAuthError, requireCommandIdentity, requireCommandImportIdentity } from "@/lib/command-crm/auth";
 import { getCommandAdminClient } from "@/lib/command-crm/supabase";
 import { normalizeCommandPhone } from "@/lib/command-crm/intake-normalize";
 import { CsvMapping, guessCsvMapping, parseCsv, previewCsv } from "@/lib/command-crm/csv-import";
+import { importAssignee } from "@/lib/command-crm/agent-import-policy";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store" };
@@ -24,7 +25,7 @@ export async function prepare(body: Input) {
   if (rows.length < 2 || rows.length > 10001) throw new Error("INVALID_CSV_ROWS");
   const mapping = validMapping(body.mapping) || guessCsvMapping(rows[0]);
   if (mapping.phone === undefined) throw new Error("PHONE_MAPPING_REQUIRED");
-  const identity = requireCommandOwner(await requireCommandIdentity());
+  const identity = requireCommandImportIdentity(await requireCommandIdentity());
   const admin = getCommandAdminClient();
   if (!admin) throw new CommandAuthError("CONFIGURATION");
   const phones = new Set<string>();
@@ -72,8 +73,10 @@ export async function POST(request: Request) {
     const result = await prepare(body);
     const admin = getCommandAdminClient();
     if (!admin) throw new CommandAuthError("CONFIGURATION");
-    let assignProfileId: string | null = null;
-    if (body.assignProfileId !== undefined && body.assignProfileId !== null && body.assignProfileId !== "") {
+    // An agent can never submit into the owner pool or another agent's queue.
+    // Ignore the browser value rather than trusting it; only owners may choose.
+    let assignProfileId: string | null = importAssignee(result.identity.role, result.identity.profileId, null);
+    if (result.identity.role === "owner" && body.assignProfileId !== undefined && body.assignProfileId !== null && body.assignProfileId !== "") {
       assignProfileId = uuid(body.assignProfileId);
       if (!assignProfileId) throw new Error("INVALID_ASSIGNEE");
       const { data: profile, error: profileError } = await admin
@@ -83,6 +86,23 @@ export async function POST(request: Request) {
         .eq("agency_id", result.identity.agencyId)
         .maybeSingle();
       if (profileError || !profile) throw new Error("INVALID_ASSIGNEE");
+    }
+    // Dedupe must not expose or feed another agent's lead into this import.
+    // Existing matches are returned generically as "already in the CRM" but
+    // only the importing agent's own assigned contacts may be staged.
+    const visibleExisting = new Set<string>();
+    if (result.identity.role !== "owner" && result.identity.profileId) {
+      const existingIds = [...result.contactByPhone.values()];
+      for (let i = 0; i < existingIds.length; i += 500) {
+        const { data, error } = await admin
+          .from("command_lead_assignments")
+          .select("contact_id")
+          .eq("workspace_id", result.identity.workspaceId)
+          .eq("agent_profile_id", result.identity.profileId)
+          .in("contact_id", existingIds.slice(i, i + 500));
+        if (error) throw new Error("ASSIGNMENT_READ_FAILED");
+        for (const row of (data || []) as Array<{ contact_id: string }>) visibleExisting.add(row.contact_id);
+      }
     }
     const batchId = crypto.randomUUID(),
       key = crypto.randomUUID();
@@ -108,7 +128,12 @@ export async function POST(request: Request) {
     // matching contact) so a dial list built from this import includes them.
     // The commit function only inserts outcome = 'new'; existing contacts are never overwritten.
     const staged = result.rowsPreview
-      .filter((row) => (row.outcome === "new" || row.outcome === "duplicate_existing") && row.lead)
+      .filter((row) => {
+        if (!row.lead || (row.outcome !== "new" && row.outcome !== "duplicate_existing")) return false;
+        if (row.outcome !== "duplicate_existing" || result.identity.role === "owner") return true;
+        const existingId = result.contactByPhone.get(row.lead.phoneE164);
+        return Boolean(existingId && visibleExisting.has(existingId));
+      })
       .map((row) => ({
         import_batch_id: batchId,
         workspace_id: result.identity.workspaceId,

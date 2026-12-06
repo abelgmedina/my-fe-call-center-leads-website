@@ -116,6 +116,18 @@ export function requireCommandOwner(identity: CommandIdentity) {
 }
 
 /**
+ * Imports are available to an active Command member, but an agent must have
+ * the durable profile used to scope every lead and dial list they create.
+ * Keep this separate from owner-only admin actions: callers still decide
+ * whether an owner may assign elsewhere, while agents are always pinned to
+ * this profile on the server.
+ */
+export function requireCommandImportIdentity(identity: CommandIdentity) {
+  if (identity.role !== 'owner' && !identity.profileId) throw new CommandAuthError('SETUP_REQUIRED');
+  return identity;
+}
+
+/**
  * The public sign-up path can create only a lowest-privilege agent row. It
  * never upgrades an existing member and has no owner/admin input fields.
  */
