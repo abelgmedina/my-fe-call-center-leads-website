@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CommandShell } from './CommandShell';
+import { FinancialSuccessHub } from '@/components/financial-success/FinancialSuccessHub';
 import { DurableVoiceView } from './DurableVoiceView';
 import { AgentPortalView } from './AgentPortalView';
 import { SimulatedPowerDialer } from './SimulatedPowerDialer';
@@ -424,6 +425,7 @@ export default function CommandWorkspace({ view, displayName, role, demoEnabled,
       case 'leaderboard': return <LeaderboardView {...props} />;
       case 'announcements': return <AnnouncementsView {...props} />;
       case 'resources': return <ResourcesView {...props} />;
+      case 'financial-success': return <FinancialSuccessHub isOwner={isOwner} displayName={displayName} />;
       case 'agent-portal': return <AgentPortalView demoEnabled={demoEnabled} isOwner={isOwner} displayName={displayName} />;
       case 'ai-upline': return <AIUplineView {...props} />;
       case 'book-of-business': return <BookOfBusinessView {...props} />;

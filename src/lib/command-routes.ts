@@ -1,5 +1,5 @@
 export const COMMAND_VIEWS = [
-  'home', 'quoter', 'recruiting', 'leads', 'messaging', 'dialer', 'power-dialer', 'ai-power-dialer', 'messaging-setup', 'leaderboard', 'announcements', 'resources', 'inbound-calls', 'ai-upline', 'book-of-business', 'agency-control', 'agent-approvals', 'agents', 'agent-portal', 'lead-catalog', 'call-queue', 'system-health', 'settings', 'log-a-sale',
+  'home', 'quoter', 'recruiting', 'leads', 'messaging', 'dialer', 'power-dialer', 'ai-power-dialer', 'messaging-setup', 'leaderboard', 'announcements', 'resources', 'financial-success', 'inbound-calls', 'ai-upline', 'book-of-business', 'agency-control', 'agent-approvals', 'agents', 'agent-portal', 'lead-catalog', 'call-queue', 'system-health', 'settings', 'log-a-sale',
 ] as const;
 
 export type CommandView = (typeof COMMAND_VIEWS)[number];
@@ -18,6 +18,7 @@ export const FRONT_NAV: CommandNavItem[] = [
   { label: 'Messaging', href: '/messaging', view: 'messaging', icon: '◌' },
   { label: 'Messaging Setup', href: '/messaging-setup', view: 'messaging-setup', icon: '⚙' },
   { label: 'Resources', href: '/resources', view: 'resources', icon: '▤' },
+  { label: 'Financial Success', href: '/financial-success', view: 'financial-success', icon: '◫' },
   { label: 'Agent Portal', href: '/agent-portal', view: 'agent-portal', icon: '▦' },
 ];
 
@@ -33,5 +34,5 @@ export const BACK_NAV: CommandNavItem[] = [
 ];
 
 export const VIEW_TITLES: Record<CommandView, string> = {
-  home: 'Command Center', quoter: 'Smart Quoter', recruiting: 'Recruiting', leads: 'Leads', messaging: 'Messaging', dialer: 'Dialer', 'power-dialer': 'Power Dialer', 'ai-power-dialer': 'AI Power Dialer', 'messaging-setup': 'Messaging Setup', leaderboard: 'Leaderboard', announcements: 'Announcements', resources: 'Resources', 'agent-portal': 'Agent Portal', 'inbound-calls': 'Inbound Calls', 'ai-upline': 'AI Upline', 'book-of-business': 'Book of Business', 'agency-control': 'Agency Control', 'agent-approvals': 'Agent Approvals', agents: 'Agents', 'lead-catalog': 'Lead Catalog', 'call-queue': 'Call Queue', 'system-health': 'System Health', settings: 'Settings', 'log-a-sale': 'Log a Sale',
+  home: 'Command Center', quoter: 'Smart Quoter', recruiting: 'Recruiting', leads: 'Leads', messaging: 'Messaging', dialer: 'Dialer', 'power-dialer': 'Power Dialer', 'ai-power-dialer': 'AI Power Dialer', 'messaging-setup': 'Messaging Setup', leaderboard: 'Leaderboard', announcements: 'Announcements', resources: 'Resources', 'agent-portal': 'Agent Portal', 'financial-success': 'Financial Success Hub', 'inbound-calls': 'Inbound Calls', 'ai-upline': 'AI Upline', 'book-of-business': 'Book of Business', 'agency-control': 'Agency Control', 'agent-approvals': 'Agent Approvals', agents: 'Agents', 'lead-catalog': 'Lead Catalog', 'call-queue': 'Call Queue', 'system-health': 'System Health', settings: 'Settings', 'log-a-sale': 'Log a Sale',
 };
