@@ -37,7 +37,7 @@ export default function AgentSignupPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[radial-gradient(850px_circle_at_15%_0%,rgba(37,99,235,0.22),transparent_50%),linear-gradient(160deg,#050813,#090e1d_50%,#060914)] px-4 py-10 text-white sm:px-6">
+    <main data-logged-out-entry className="min-h-screen bg-[radial-gradient(850px_circle_at_15%_0%,rgba(37,99,235,0.22),transparent_50%),linear-gradient(160deg,#050813,#090e1d_50%,#060914)] px-4 py-10 text-white sm:px-6">
       <div className="mx-auto max-w-lg rounded-[32px] border border-white/12 bg-[rgba(8,15,30,0.82)] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.45)] backdrop-blur-xl sm:p-8">
         <a href="/agent/login" className="text-sm font-medium text-blue-200 hover:text-blue-100">← Back to sign in</a>
         <div className="mt-7 flex items-center gap-3">
