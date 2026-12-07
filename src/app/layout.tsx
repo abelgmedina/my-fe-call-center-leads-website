@@ -45,7 +45,7 @@ export const metadata: Metadata = {
   },
 };
 
-import { ThemeInitScript } from '@/components/theme';
+import { ThemeInitScript, ThemeRouteSync } from '@/components/theme';
 
 export default function RootLayout({
   children,
@@ -53,11 +53,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" data-theme="dark" suppressHydrationWarning>
       <head>
         <ThemeInitScript />
       </head>
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>{children}</body>
+      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+        <ThemeRouteSync />
+        {children}
+      </body>
     </html>
   );
 }

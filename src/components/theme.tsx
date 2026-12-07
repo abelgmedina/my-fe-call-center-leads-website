@@ -1,10 +1,16 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
+import { usePathname } from 'next/navigation';
 
 export type Theme = 'light' | 'dark';
 export const DEFAULT_THEME: Theme = 'dark';
 export const THEME_STORAGE_KEY = 'theme';
+const LOGGED_OUT_ENTRY_PATHS = new Set(['/', '/agent/login', '/agent/signup', '/agent/reset']);
+
+export function isLoggedOutEntryPath(pathname: string) {
+  return LOGGED_OUT_ENTRY_PATHS.has(pathname);
+}
 
 export function resolveTheme(stored: string | null | undefined, prefersDark = false): Theme {
   if (stored === 'light' || stored === 'dark') return stored;
@@ -74,7 +80,22 @@ export function ThemeToggle({ className }: { className?: string }) {
   </button>;
 }
 
+/**
+ * Logged-out entry pages are deliberately dark, independent of browser or
+ * saved preference. When client navigation enters the authenticated app,
+ * restore the visitor's normal saved or system-selected theme.
+ */
+export function ThemeRouteSync() {
+  const pathname = usePathname();
+
+  useEffect(() => {
+    applyTheme(isLoggedOutEntryPath(pathname) ? 'dark' : browserTheme());
+  }, [pathname]);
+
+  return null;
+}
+
 export function ThemeInitScript() {
-  const code = "(() => { try { const stored = localStorage.getItem('theme'); const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches; const t = (stored === 'light' || stored === 'dark') ? stored : (prefersDark ? 'dark' : 'light'); document.documentElement.dataset.theme = t; } catch (e) {} })();";
+  const code = "(() => { try { const entryPaths = new Set(['/', '/agent/login', '/agent/signup', '/agent/reset']); const isLoggedOutEntry = entryPaths.has(window.location.pathname); const stored = localStorage.getItem('theme'); const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches; const t = isLoggedOutEntry ? 'dark' : ((stored === 'light' || stored === 'dark') ? stored : (prefersDark ? 'dark' : 'light')); document.documentElement.dataset.theme = t; } catch (e) {} })();";
   return <script dangerouslySetInnerHTML={{ __html: code }} />;
 }
