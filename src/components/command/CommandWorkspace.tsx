@@ -425,7 +425,7 @@ export default function CommandWorkspace({ view, displayName, role, demoEnabled,
       case 'leaderboard': return <LeaderboardView {...props} />;
       case 'announcements': return <AnnouncementsView {...props} />;
       case 'resources': return <ResourcesView {...props} />;
-      case 'financial-success': return <FinancialSuccessHub isOwner={isOwner} displayName={displayName} />;
+      case 'financial-success': return <FinancialSuccessHub isOwner={isOwner} displayName={displayName} demoEnabled={demoEnabled} />;
       case 'agent-portal': return <AgentPortalView demoEnabled={demoEnabled} isOwner={isOwner} displayName={displayName} />;
       case 'ai-upline': return <AIUplineView {...props} />;
       case 'book-of-business': return <BookOfBusinessView {...props} />;

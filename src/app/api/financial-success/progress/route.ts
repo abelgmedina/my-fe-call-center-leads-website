@@ -2,6 +2,14 @@ import { parseProgress } from '@/lib/financial-success';
 import { boundedJson, financialContext, financialFailure, financialReply, validSameOrigin } from '@/lib/financial-success/server';
 export const dynamic = 'force-dynamic'; export const runtime = 'nodejs';
 
+export async function GET() {
+  try {
+    const { identity, client } = await financialContext();
+    const { data, error } = await client.from('financial_success_progress').select('milestone_id,completed').eq('user_id', identity.userId).limit(12);
+    if (error) throw error;
+    return financialReply({ ok: true, progress: data ?? [] });
+  } catch (error) { return financialFailure(error); }
+}
 export async function POST(request: Request) {
   if (!validSameOrigin(request)) return financialReply({ ok: false, error: 'Invalid origin.' }, 403);
   try {
