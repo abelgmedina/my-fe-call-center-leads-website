@@ -68,14 +68,14 @@ export default function AgentLoginPage({ searchParams }: { searchParams?: { retu
   }
 
   return (
-    <main className="relative flex min-h-screen flex-col overflow-hidden bg-[var(--surface-0)] text-[var(--foreground)]">
+    <main data-logged-out-entry className="relative flex min-h-screen flex-col overflow-hidden bg-[var(--surface-0)] text-[var(--foreground)]">
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[rgba(4,8,18,0.82)] backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-4 sm:px-6 md:flex-row md:items-center md:justify-between">
           <a href="#top" className="flex min-w-0 items-center gap-3">
             <img src="/brand/uai-logo.png" alt="UPLINE AGENT AI" className="h-10 w-10 shrink-0" />
             <div className="min-w-0">
               <div className="text-[11px] font-semibold tracking-[0.24em] text-blue-300/90">UPLINE AGENT AI</div>
-              <div className="text-[10px] text-[var(--muted-2)]">Agent portal + lead marketplace</div>
+              <div className="text-[10px] text-slate-300">Agent portal + lead marketplace</div>
             </div>
           </a>
           <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:justify-end md:gap-3">
@@ -113,7 +113,7 @@ export default function AgentLoginPage({ searchParams }: { searchParams?: { retu
           <div className="inline-flex items-center gap-4 sm:gap-5">
             <div className="relative">
               <div className="pointer-events-none absolute -inset-6 rounded-[28px] bg-[radial-gradient(closest-side,rgba(59,130,246,0.35),transparent_70%)] blur-xl" />
-              <div className="rounded-[28px] border border-blue-500/25 bg-gradient-to-br from-blue-500/8 via-transparent to-transparent p-[10px] shadow-[0_0_0_1px_rgba(59,130,246,0.12),0_0_55px_rgba(59,130,246,0.18)]">
+              <div className="rounded-[28px] border border-blue-500/25 bg-[#061126] bg-gradient-to-br from-blue-500/20 via-[#061126] to-[#030712] p-[10px] shadow-[0_0_0_1px_rgba(59,130,246,0.12),0_0_55px_rgba(59,130,246,0.18)]">
                 <div className="rounded-[22px] p-4">
                   <img src="/brand/uai-logo.png" alt="UPLINE AGENT AI" className="h-20 w-20 sm:h-24 sm:w-24 [filter:drop-shadow(0_10px_30px_rgba(59,130,246,0.25))]" />
                 </div>
@@ -142,27 +142,27 @@ export default function AgentLoginPage({ searchParams }: { searchParams?: { retu
           <div className="rounded-3xl border border-[var(--border-strong)] bg-[color:rgba(8,15,30,0.78)] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.45)] backdrop-blur-xl">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="text-sm font-semibold text-[var(--foreground)]">Login</div>
-                <div className="mt-1 text-xs text-[var(--muted-2)]">Sign in with your email and password.</div>
+                <div className="text-sm font-semibold text-white">Login</div>
+                <div className="mt-1 text-xs text-slate-300">Sign in with your email and password.</div>
               </div>
               <div className="h-9 w-9 rounded-full bg-blue-500/20 shadow-[0_0_30px_rgba(59,130,246,0.22)]" />
             </div>
 
             <form onSubmit={submit} className="mt-6">
               <label className="block text-sm">
-                <div className="text-xs font-semibold text-[var(--muted-2)]">Email or username</div>
+                <div className="text-xs font-semibold text-slate-300">Email or username</div>
                 <input
-                  className="mt-2 w-full rounded-xl border border-[var(--border)] bg-[color:rgba(255,255,255,0.04)] p-3 text-sm text-[var(--foreground)] outline-none placeholder:text-[var(--muted-2)] focus:border-blue-500/60 focus:ring-2 focus:ring-blue-600/20"
+                  className="mt-2 w-full rounded-xl border border-[var(--border)] bg-[color:rgba(255,255,255,0.04)] p-3 text-sm text-white outline-none placeholder:text-slate-400 focus:border-blue-500/60 focus:ring-2 focus:ring-blue-600/20"
                   value={username}
                   onChange={(event) => setUsername(event.target.value)}
                   autoComplete="username"
                 />
               </label>
               <label className="mt-4 block text-sm">
-                <div className="text-xs font-semibold text-[var(--muted-2)]">Password</div>
+                <div className="text-xs font-semibold text-slate-300">Password</div>
                 <input
                   type="password"
-                  className="mt-2 w-full rounded-xl border border-[var(--border)] bg-[color:rgba(255,255,255,0.04)] p-3 text-sm text-[var(--foreground)] outline-none placeholder:text-[var(--muted-2)] focus:border-blue-500/60 focus:ring-2 focus:ring-blue-600/20"
+                  className="mt-2 w-full rounded-xl border border-[var(--border)] bg-[color:rgba(255,255,255,0.04)] p-3 text-sm text-white outline-none placeholder:text-slate-400 focus:border-blue-500/60 focus:ring-2 focus:ring-blue-600/20"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   autoComplete="current-password"
@@ -180,13 +180,13 @@ export default function AgentLoginPage({ searchParams }: { searchParams?: { retu
 
             <div className="mt-5 rounded-2xl border border-white/10 bg-white/4 p-4">
               <div className="text-xs font-semibold uppercase tracking-[0.16em] text-blue-200/80">Need access?</div>
-              <div className="mt-2 text-sm text-[var(--foreground)]">Create an agent account with your email and password. License and carrier details can wait.</div>
+              <div className="mt-2 text-sm text-white">Create an agent account with your email and password. License and carrier details can wait.</div>
               <form action="/agent/signup" className="mt-4">
                 <button type="submit" className="relative z-20 block w-full rounded-xl border border-white/15 bg-white/6 px-3 py-3 text-center text-sm font-semibold text-white hover:border-blue-400/40 hover:bg-blue-500/10">
                   Create agent account
                 </button>
               </form>
-              <div className="mt-3 text-xs text-[var(--muted-2)]">New accounts enter a restricted CRM workspace immediately.</div>
+              <div className="mt-3 text-xs text-slate-300">New accounts enter a restricted CRM workspace immediately.</div>
             </div>
           </div>
         </section>
@@ -199,15 +199,15 @@ export default function AgentLoginPage({ searchParams }: { searchParams?: { retu
               <div>
                 <div className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-200/80">Contact us</div>
                 <h3 className="mt-2 text-2xl font-semibold text-white">Tell us what you need</h3>
-                <p className="mt-2 text-sm text-[var(--muted)]">Send your inquiry and we will reach back out to help with leads, inbound calls, or campaign setup.</p>
+                <p className="mt-2 text-sm text-slate-300">Send your inquiry and we will reach back out to help with leads, inbound calls, or campaign setup.</p>
               </div>
               <button type="button" onClick={() => setContactOpen(false)} className="rounded-full border border-white/10 px-3 py-1 text-sm text-white hover:border-blue-400/40">Close</button>
             </div>
             <form onSubmit={submitContact} className="mt-6 space-y-4">
-              <input className="w-full rounded-xl border border-[var(--border)] bg-[color:rgba(255,255,255,0.04)] p-3 text-sm text-[var(--foreground)] outline-none placeholder:text-[var(--muted-2)] focus:border-blue-500/60 focus:ring-2 focus:ring-blue-600/20" placeholder="Name" value={contactForm.name} onChange={(event) => setContactForm({ ...contactForm, name: event.target.value })} />
-              <input className="w-full rounded-xl border border-[var(--border)] bg-[color:rgba(255,255,255,0.04)] p-3 text-sm text-[var(--foreground)] outline-none placeholder:text-[var(--muted-2)] focus:border-blue-500/60 focus:ring-2 focus:ring-blue-600/20" placeholder="Email" value={contactForm.email} onChange={(event) => setContactForm({ ...contactForm, email: event.target.value })} />
-              <input className="w-full rounded-xl border border-[var(--border)] bg-[color:rgba(255,255,255,0.04)] p-3 text-sm text-[var(--foreground)] outline-none placeholder:text-[var(--muted-2)] focus:border-blue-500/60 focus:ring-2 focus:ring-blue-600/20" placeholder="Phone" value={contactForm.phone} onChange={(event) => setContactForm({ ...contactForm, phone: event.target.value })} />
-              <textarea className="min-h-[140px] w-full rounded-xl border border-[var(--border)] bg-[color:rgba(255,255,255,0.04)] p-3 text-sm text-[var(--foreground)] outline-none placeholder:text-[var(--muted-2)] focus:border-blue-500/60 focus:ring-2 focus:ring-blue-600/20" placeholder="Comment or inquiry" value={contactForm.inquiry} onChange={(event) => setContactForm({ ...contactForm, inquiry: event.target.value })} />
+              <input className="w-full rounded-xl border border-[var(--border)] bg-[color:rgba(255,255,255,0.04)] p-3 text-sm text-white outline-none placeholder:text-slate-400 focus:border-blue-500/60 focus:ring-2 focus:ring-blue-600/20" placeholder="Name" value={contactForm.name} onChange={(event) => setContactForm({ ...contactForm, name: event.target.value })} />
+              <input className="w-full rounded-xl border border-[var(--border)] bg-[color:rgba(255,255,255,0.04)] p-3 text-sm text-white outline-none placeholder:text-slate-400 focus:border-blue-500/60 focus:ring-2 focus:ring-blue-600/20" placeholder="Email" value={contactForm.email} onChange={(event) => setContactForm({ ...contactForm, email: event.target.value })} />
+              <input className="w-full rounded-xl border border-[var(--border)] bg-[color:rgba(255,255,255,0.04)] p-3 text-sm text-white outline-none placeholder:text-slate-400 focus:border-blue-500/60 focus:ring-2 focus:ring-blue-600/20" placeholder="Phone" value={contactForm.phone} onChange={(event) => setContactForm({ ...contactForm, phone: event.target.value })} />
+              <textarea className="min-h-[140px] w-full rounded-xl border border-[var(--border)] bg-[color:rgba(255,255,255,0.04)] p-3 text-sm text-white outline-none placeholder:text-slate-400 focus:border-blue-500/60 focus:ring-2 focus:ring-blue-600/20" placeholder="Comment or inquiry" value={contactForm.inquiry} onChange={(event) => setContactForm({ ...contactForm, inquiry: event.target.value })} />
               <button className="w-full rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-3 py-3 text-sm font-semibold text-white shadow-[0_8px_30px_rgba(59,130,246,0.25)] hover:from-blue-500 hover:to-blue-400 disabled:opacity-50" disabled={contactLoading} type="submit">
                 {contactLoading ? 'Sending…' : 'Send Inquiry'}
               </button>
@@ -218,7 +218,7 @@ export default function AgentLoginPage({ searchParams }: { searchParams?: { retu
       ) : null}
 
       <footer className="mt-auto border-t border-white/8 bg-[rgba(4,8,18,0.98)] px-6 py-8">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 text-sm text-[var(--muted)] md:flex-row md:items-center md:justify-between">
+        <div className="mx-auto flex max-w-6xl flex-col gap-4 text-sm text-slate-300 md:flex-row md:items-center md:justify-between">
           <div>© 2026 uplineagent.com. All rights reserved.</div>
           <div className="flex flex-wrap gap-4">
             <a href="/privacy-policy" className="hover:text-white">Privacy Policy</a>

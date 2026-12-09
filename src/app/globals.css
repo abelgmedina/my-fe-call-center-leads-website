@@ -138,6 +138,24 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+/* Keep logged-out launch screens navy/black even if the root theme changes. */
+[data-logged-out-entry] {
+  --background: #050813;
+  --foreground: #f8fafc;
+  --text-primary: #f8fafc;
+  --text-secondary: #d1d5db;
+  --text-muted: #aab0c3;
+  --surface-0: #050813;
+  --surface-1: rgba(10, 10, 10, 0.55);
+  --surface-2: rgba(10, 10, 10, 0.35);
+  --surface-solid: #0b0b0c;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --border-accent: rgba(59, 130, 246, 0.35);
+  --muted: rgba(255, 255, 255, 0.72);
+  --muted-2: rgba(255, 255, 255, 0.6);
+}
+
 .panel-elevated {
   border-radius: 1.5rem;
   border: 1px solid var(--border);
