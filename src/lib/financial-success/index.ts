@@ -8,6 +8,11 @@ export type Readiness = 'starting' | 'building' | 'steady';
 export type Assessment = { readiness: Readiness; focus: FinancialSuccessCategory[]; weeklyMinutes: 15 | 30 | 60; hasBusiness: boolean };
 export type Milestone = { id: string; title: string; category: FinancialSuccessCategory; detail: string; done: boolean };
 export type Resource = { id: string; category: FinancialSuccessCategory; title: string; description: string; href: string; kind: 'Guide' | 'Tool' | 'Template' };
+export type MilestoneCompletions = Record<string, boolean>;
+
+export const MILESTONE_ID_PATTERN = /^ms-[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const LEGACY_MILESTONE_ID_PATTERN = /^step-[1-9]\d?$/;
+export const RESOURCE_OPENS_MAX = 100000;
 
 /** Authoritative resources only. Their use here is educational, never individualized advice. */
 export const OFFICIAL_RESOURCES: Resource[] = [
@@ -52,11 +57,53 @@ const roadmapLibrary: Record<Readiness, Array<[FinancialSuccessCategory, string,
   ],
 };
 
+function slug(value: string) {
+  return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+export function stableMilestoneId(category: FinancialSuccessCategory, title: string) {
+  const base = `${slug(category)}-${slug(title)}`.slice(0, 77).replace(/-+$/g, '') || 'milestone';
+  return `ms-${base}`;
+}
+function dedupeMilestoneId(id: string, seen: Map<string, number>) {
+  const count = (seen.get(id) ?? 0) + 1;
+  seen.set(id, count);
+  if (count === 1) return id;
+  const suffix = `-${count}`;
+  return `${id.slice(0, 80 - suffix.length).replace(/-+$/g, '')}${suffix}`;
+}
+export function normalizeRoadmap(roadmap: Milestone[]): Milestone[] {
+  const seen = new Map<string, number>();
+  return roadmap.map((item) => {
+    const baseId = LEGACY_MILESTONE_ID_PATTERN.test(item.id) ? stableMilestoneId(item.category, item.title) : item.id;
+    return { ...item, id: dedupeMilestoneId(baseId, seen) };
+  });
+}
 export function buildRoadmap(assessment: Assessment): Milestone[] {
   const picks = [...roadmapLibrary[assessment.readiness]];
   for (const category of assessment.focus) if (!picks.some(([item]) => item === category)) picks.push([category, `Explore ${category}`, 'Use the educational hub to choose a safe next step.']);
-  return picks.slice(0, 6).map(([category, title, detail], index) => ({ id: `step-${index + 1}`, category, title, detail, done: false }));
+  return normalizeRoadmap(picks.slice(0, 6).map(([category, title, detail]) => ({ id: stableMilestoneId(category, title), category, title, detail, done: false })));
 }
+export function mergeRoadmapProgress(previous: Milestone[], next: Milestone[]): Milestone[] {
+  const doneById = new Map(previous.map((item) => [item.id, item.done]));
+  return next.map((item) => ({ ...item, done: doneById.get(item.id) ?? false }));
+}
+export function parseMilestoneCompletions(value: unknown): MilestoneCompletions {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length > 40 || entries.some(([id, done]) => id.length > 80 || !MILESTONE_ID_PATTERN.test(id) || typeof done !== 'boolean')) return {};
+  return Object.fromEntries(entries) as MilestoneCompletions;
+}
+export function applyMilestoneCompletions(roadmap: Milestone[], completions: MilestoneCompletions): Milestone[] {
+  return roadmap.map((item) => ({ ...item, done: completions[item.id] ?? item.done }));
+}
+export function mergeMilestoneCompletions(existing: MilestoneCompletions, roadmap: Milestone[]): MilestoneCompletions {
+  const merged: MilestoneCompletions = { ...parseMilestoneCompletions(existing) };
+  for (const item of roadmap) merged[item.id] = item.done;
+  const entries = Object.entries(merged).slice(-40);
+  return Object.fromEntries(entries) as MilestoneCompletions;
+}
+export function parseResourceOpens(value: unknown) { return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= RESOURCE_OPENS_MAX ? value : 0; }
+export function incrementResourceOpens(value: unknown) { return Math.min(RESOURCE_OPENS_MAX, parseResourceOpens(value) + 1); }
 
 export const SENSITIVE_FINANCIAL_PATTERNS = [/\b\d{3}-?\d{2}-?\d{4}\b/, /\b(?:\d[ -]*?){13,19}\b/, /\b(?:password|passcode|login|account\s*(?:number|credential)|routing\s*number|full\s*credit\s*report|exact\s*balance|bank\s*account)\b/i];
 export function containsSensitiveFinancialDetail(value: string) { return SENSITIVE_FINANCIAL_PATTERNS.some((pattern) => pattern.test(value)); }
@@ -72,16 +119,16 @@ export function parseRoadmap(value: unknown): Milestone[] | null {
   const parsed = value.map((item) => {
     if (!item || typeof item !== 'object') return null;
     const row = item as Record<string, unknown>; const category = row.category;
-    if (typeof row.id !== 'string' || !/^step-[1-9]\d?$/.test(row.id) || typeof category !== 'string' || !FINANCIAL_SUCCESS_CATEGORIES.includes(category as FinancialSuccessCategory) || typeof row.done !== 'boolean') return null;
+    if (typeof row.id !== 'string' || row.id.length > 80 || (!LEGACY_MILESTONE_ID_PATTERN.test(row.id) && !MILESTONE_ID_PATTERN.test(row.id)) || typeof category !== 'string' || !FINANCIAL_SUCCESS_CATEGORIES.includes(category as FinancialSuccessCategory) || typeof row.done !== 'boolean') return null;
     const title = safeText(row.title, 120); const detail = safeText(row.detail, 280);
     return title && detail ? { id: row.id, category: category as FinancialSuccessCategory, title, detail, done: row.done } : null;
   });
-  return parsed.every((item): item is Milestone => Boolean(item)) ? parsed : null;
+  return parsed.every((item): item is Milestone => Boolean(item)) ? normalizeRoadmap(parsed) : null;
 }
 export function parseProgress(value: unknown): { milestoneId: string; done: boolean; note?: string } | null {
   if (!value || typeof value !== 'object') return null;
   const input = value as Record<string, unknown>;
-  if (typeof input.milestoneId !== 'string' || !/^step-[1-9]\d?$/.test(input.milestoneId) || typeof input.done !== 'boolean') return null;
+  if (typeof input.milestoneId !== 'string' || !LEGACY_MILESTONE_ID_PATTERN.test(input.milestoneId) || typeof input.done !== 'boolean') return null;
   const note = input.note === undefined ? undefined : safeText(input.note, 280);
   return input.note !== undefined && !note ? null : { milestoneId: input.milestoneId, done: input.done, ...(note ? { note } : {}) };
 }
@@ -95,4 +142,10 @@ export function parseContent(value: unknown) {
   const input = value as Record<string, unknown>; const title = safeText(input.title, 120); const summary = safeText(input.summary, 500); const category = input.category;
   const href = typeof input.href === 'string' && /^https:\/\/[a-z0-9.-]+\//i.test(input.href) && input.href.length <= 500 ? input.href : null;
   return title && summary && typeof category === 'string' && FINANCIAL_SUCCESS_CATEGORIES.includes(category as FinancialSuccessCategory) && href ? { title, summary, category: category as FinancialSuccessCategory, href } : null;
+}
+export function parsePublishUpdate(value: unknown): { kind: 'content' | 'program' | 'announcement'; id: string; published: boolean } | null {
+  if (!value || typeof value !== 'object') return null;
+  const input = value as Record<string, unknown>;
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  return (input.kind === 'content' || input.kind === 'program' || input.kind === 'announcement') && typeof input.id === 'string' && uuid.test(input.id) && typeof input.published === 'boolean' ? { kind: input.kind, id: input.id, published: input.published } : null;
 }
