@@ -1,0 +1,6 @@
+'use client';
+import { trackProgress, type GamePlanTrack } from '@/lib/financial-success/game-plan';
+export function TrackCard({ track, onOpen }: { track: GamePlanTrack; onOpen: () => void }) {
+  const progress = trackProgress(track); const next = track.steps.find((step) => step.isActive && !step.isPlaceholder && step.status !== 'done' && step.status !== 'skipped');
+  return <button type="button" onClick={onOpen} className="rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-4 text-left transition hover:border-blue-400/50"><div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold text-[var(--text-primary)]">{track.title}</h3><p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">{track.summary}</p></div><span className="rounded-full bg-blue-500/10 px-2 py-1 text-xs font-bold text-[var(--primary)]">{progress.percent}%</span></div><div className="mt-4 h-2 overflow-hidden rounded-full bg-[var(--surface-2)]"><div className="h-full bg-cyan-400" style={{ width: `${progress.percent}%` }} /></div><p className="mt-2 text-xs text-[var(--text-secondary)]">{progress.completed} of {progress.total} steps complete</p><p className="mt-3 text-xs font-medium text-[var(--text-primary)]">{next ? `Next: ${next.title}` : 'Track complete'}</p></button>;
+}

@@ -48,6 +48,7 @@ type WorkspaceProps = {
   isOwner: boolean;
   blandWebhookConfigured: boolean;
   blandDialingConfigured: boolean;
+  buildThePersonEnabled?: boolean;
 };
 
 function Card({ children, className = '' }: { children: React.ReactNode; className?: string }) {
@@ -405,7 +406,7 @@ function PreviewUnavailable({ liveMode = false }: { liveMode?: boolean }) {
   return <div className="mx-auto max-w-xl py-16 text-center"><Kicker>{liveMode ? 'Command access required' : 'Secure Preview access required'}</Kicker><h1 className="mt-3 text-2xl font-semibold text-[var(--text-primary)]">No CRM records are loaded here.</h1><p className="mt-3 text-sm leading-6 text-[var(--text-secondary)]">This route will not fall back to browser fixtures, Sheets, SQLite, GitHub, Twilio, or production data. Bind the isolated Preview Supabase project and provision this account before using live Command records.</p></div>;
 }
 
-export default function CommandWorkspace({ view, displayName, role, demoEnabled, isOwner, blandWebhookConfigured, blandDialingConfigured, liveMode = false, twilioStatus }: WorkspaceProps) {
+export default function CommandWorkspace({ view, displayName, role, demoEnabled, isOwner, blandWebhookConfigured, blandDialingConfigured, buildThePersonEnabled = false, liveMode = false, twilioStatus }: WorkspaceProps) {
   const { workspace, setWorkspace, reset, mutate, hydrated, error } = useCommandWorkspace(demoEnabled);
   const props: CommandViewProps = { workspace, setWorkspace, demoEnabled, isOwner, displayName, liveData: !demoEnabled, liveMode, twilioStatus, mutate, blandWebhookConfigured, blandDialingConfigured };
   const content = useMemo(() => {
@@ -425,7 +426,7 @@ export default function CommandWorkspace({ view, displayName, role, demoEnabled,
       case 'leaderboard': return <LeaderboardView {...props} />;
       case 'announcements': return <AnnouncementsView {...props} />;
       case 'resources': return <ResourcesView {...props} />;
-      case 'financial-success': return <FinancialSuccessHub isOwner={isOwner} displayName={displayName} demoEnabled={demoEnabled} />;
+      case 'financial-success': return <FinancialSuccessHub isOwner={isOwner} displayName={displayName} demoEnabled={demoEnabled} buildThePersonEnabled={buildThePersonEnabled} />;
       case 'agent-portal': return <AgentPortalView demoEnabled={demoEnabled} isOwner={isOwner} displayName={displayName} />;
       case 'ai-upline': return <AIUplineView {...props} />;
       case 'book-of-business': return <BookOfBusinessView {...props} />;
@@ -441,7 +442,7 @@ export default function CommandWorkspace({ view, displayName, role, demoEnabled,
     }
   // `props` intentionally expands a stable render surface for a local preview store.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [demoEnabled, view, workspace, displayName, isOwner, hydrated, error, mutate]);
+  }, [demoEnabled, view, workspace, displayName, isOwner, buildThePersonEnabled, hydrated, error, mutate]);
   return <CommandShell view={view} displayName={displayName} role={role} demoEnabled={demoEnabled} liveMode={liveMode} twilioStatus={twilioStatus} onResetDemo={reset}>{content}</CommandShell>;
 }
 
