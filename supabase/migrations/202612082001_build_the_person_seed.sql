@@ -38,7 +38,7 @@ with target_agency as (
     ('business', null, 'choose_entity', 'Learn LLC and entity basics', 2, null, false, true),
     ('business', null, 'form_llc', 'Form your LLC with your state', 3, null, false, true),
     ('business', null, 'get_ein', 'Get an EIN from the IRS', 4, null, false, true),
-    ('business', null, 'business_bank', 'Open a business bank account', 5, null, false, true),
+    ('business', null, 'business_bank', 'Open a business checking account', 5, null, false, true),
     ('business', null, 'business_credit', 'Learn business credit building', 6, null, false, true),
     ('business', null, 'bookkeeping', 'Set up simple record keeping', 7, null, false, true),
     ('agent_career', null, 'licensing', 'Get and keep your license', 1, null, false, true),

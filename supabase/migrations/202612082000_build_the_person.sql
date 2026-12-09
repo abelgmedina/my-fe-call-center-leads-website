@@ -13,7 +13,7 @@ as $$
   );
 $$;
 revoke all on function public.btp_text_is_safe(text) from public, anon;
-grant execute on function public.btp_text_is_safe(text) to authenticated;
+grant execute on function public.btp_text_is_safe(text) to authenticated, service_role;
 
 create table if not exists public.btp_tracks (
   id uuid primary key default gen_random_uuid(),
@@ -252,17 +252,17 @@ create policy "btp resources owner manage" on public.btp_step_resources for all
 create policy "btp plans own or manager read" on public.btp_agent_plans for select
   using (user_id = auth.uid() or public.btp_can_view_agent_progress(agency_id, user_id));
 create policy "btp plans own manage" on public.btp_agent_plans for all
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
+  using (user_id = auth.uid()) with check (user_id = auth.uid() and public.is_agency_member(agency_id));
 
 create policy "btp step progress own or manager read" on public.btp_step_progress for select
   using (user_id = auth.uid() or public.btp_can_view_agent_progress(agency_id, user_id));
 create policy "btp step progress own manage" on public.btp_step_progress for all
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
+  using (user_id = auth.uid()) with check (user_id = auth.uid() and public.is_agency_member(agency_id));
 
 create policy "btp checklist progress own or manager read" on public.btp_checklist_progress for select
   using (user_id = auth.uid() or public.btp_can_view_agent_progress(agency_id, user_id));
 create policy "btp checklist progress own manage" on public.btp_checklist_progress for all
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
+  using (user_id = auth.uid()) with check (user_id = auth.uid() and public.is_agency_member(agency_id));
 
 create policy "btp manager notes scoped read" on public.btp_manager_notes for select
   using (

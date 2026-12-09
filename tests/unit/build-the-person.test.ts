@@ -60,3 +60,10 @@ test('new game plan files keep copy free of restricted dash and promise language
   const banned = ['fix your ' + 'credit', 'guaran' + 'teed', 'raise your ' + 'score', 'remove neg' + 'ative'];
   for (const file of files) { const content = readFileSync(resolve(process.cwd(), file), 'utf8').toLowerCase(); assert.equal(content.includes(String.fromCharCode(8211)), false, file); assert.equal(content.includes(String.fromCharCode(8212)), false, file); for (const phrase of banned) assert.equal(content.includes(phrase), false, `${file}: ${phrase}`); }
 });
+
+test('every seeded string passes the same safety check the database enforces', () => {
+  const seed = readFileSync(resolve(process.cwd(), 'supabase/migrations/202612082001_build_the_person_seed.sql'), 'utf8');
+  const strings = [...seed.matchAll(/'((?:[^']|'')*)'/g)].map((match) => match[1].replace(/''/g, "'"));
+  assert.ok(strings.length > 50);
+  for (const value of strings) assert.equal(textIsSafeForGamePlan(value), true, value);
+});
