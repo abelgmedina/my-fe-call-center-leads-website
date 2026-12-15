@@ -4,6 +4,7 @@ import { getCommandAdminClient } from "@/lib/command-crm/supabase";
 import { DIAL_DISPOSITIONS, type DialDisposition } from "@/lib/command-crm/dialer-guard";
 import { LIVE_DIALING_DISABLED, twilioLiveDialingEnabled } from "@/lib/command-crm/twilio-status";
 import { asUuid, refusalMessage } from "@/lib/command-crm/dialer/live";
+import { lineBlocksNext } from "@/lib/command-crm/dialer/live-pop";
 import { LIST_COLUMNS, applyLiveDisposition, evaluateEntry, releaseForDecision, type LiveEntry, type LiveList } from "@/lib/command-crm/dialer/live-server";
 import { listCounts, loadLeadContext, loadLeadHistory, type AdminClient, type LeadCard } from "@/lib/command-crm/dialer/session";
 
@@ -141,7 +142,7 @@ async function start(admin: AdminClient, identity: Ident, body: Row) {
 async function next(admin: AdminClient, identity: Ident, session: Session, body: Row) {
   if (session.status !== "active") throw new LiveRequestError(409, "Resume the session to keep dialing.");
   const { data: line } = await admin.from("dialer_session_lines_v2").select("state,entry_id").eq("session_id", session.id).eq("line_number", 1).maybeSingle();
-  if (line?.entry_id && !["idle", "completed"].includes(String(line.state))) throw new LiveRequestError(409, "Finish the current lead (disposition or skip) before dialing the next one.");
+  if (lineBlocksNext(line)) throw new LiveRequestError(409, "Finish the current lead (disposition or skip) before dialing the next one.");
   const list = await loadList(admin, identity, session.dial_list_id);
   const ackEntryId = list.mode === "manual" ? asUuid(body.acknowledgeEntryId) : null;
   const decisions: Row[] = [];

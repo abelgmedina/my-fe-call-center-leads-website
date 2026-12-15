@@ -135,3 +135,18 @@ test('screen pop status is immediate from the claim or Voice SDK, and never wait
   assert.equal(liveScreenPopStatus('ringing', 'busy'), null);
   assert.equal(liveScreenPopStatus(null, 'idle'), null);
 });
+
+import { lineBlocksNext } from '../../src/lib/command-crm/dialer/live-pop';
+
+test('a line that ended unanswered no longer blocks dialing the next lead', () => {
+  assert.equal(lineBlocksNext(null), false);
+  assert.equal(lineBlocksNext({ entry_id: null, state: 'dialing' }), false);
+  assert.equal(lineBlocksNext({ entry_id: 'e', state: 'idle' }), false);
+  assert.equal(lineBlocksNext({ entry_id: 'e', state: 'completed' }), false);
+  assert.equal(lineBlocksNext({ entry_id: 'e', state: 'no_answer' }), false);
+  assert.equal(lineBlocksNext({ entry_id: 'e', state: 'busy' }), false);
+  // Still tied up: ringing, connected, or waiting on a disposition.
+  assert.equal(lineBlocksNext({ entry_id: 'e', state: 'dialing' }), true);
+  assert.equal(lineBlocksNext({ entry_id: 'e', state: 'ringing' }), true);
+  assert.equal(lineBlocksNext({ entry_id: 'e', state: 'bridged' }), true);
+});

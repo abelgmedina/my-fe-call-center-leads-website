@@ -14,3 +14,12 @@ export function liveScreenPopStatus(phase: LivePopPhase, lineState: string): "Di
   if (phase === "dialing" || lineState === "dialing") return "Dialing…";
   return null;
 }
+
+/**
+ * True while the single line is still tied up with a lead. A call that ended without an answer (no answer, busy,
+ * canceled, failed) has already been released and re-queued by the Twilio status callback, so the agent can move on.
+ */
+export function lineBlocksNext(line: { entry_id?: unknown; state?: unknown } | null | undefined): boolean {
+  if (!line?.entry_id) return false;
+  return !["idle", "completed", "no_answer", "busy"].includes(String(line.state));
+}

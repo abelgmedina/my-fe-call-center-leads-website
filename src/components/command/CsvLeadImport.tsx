@@ -35,13 +35,13 @@ const fields: Array<{ key: CsvMappingField; label: string; required?: boolean }>
 type Payload = { mapping: CsvMapping; rows: CsvPreviewRow[]; counts: Record<string, number>; total: number };
 export type ImportAgentOption = { id: string; name: string };
 type Committed = { batchId: string; inserted: number; existing: number; assignee: string | null };
-const MODE_LABEL = { power3: "3-line Power Dialer", manual: "Manual Dialer", ai: "AI Power Dialer" } as const;
+const MODE_LABEL = { manual: "Dialer / Power Dialer (one line, any leads)", power3: "3-line Power Dialer (consented leads only)", ai: "AI Power Dialer (written consent only)" } as const;
 
 export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] }) {
   const [assignTo, setAssignTo] = useState("");
   const [committed, setCommitted] = useState<Committed | null>(null);
   const [listName, setListName] = useState("");
-  const [listMode, setListMode] = useState<keyof typeof MODE_LABEL>("power3");
+  const [listMode, setListMode] = useState<keyof typeof MODE_LABEL>("manual");
   const [listNotice, setListNotice] = useState("");
   const [csv, setCsv] = useState("");
   const [filename, setFilename] = useState("");
@@ -170,7 +170,7 @@ export function CsvLeadImport({ agents = [] }: { agents?: ImportAgentOption[] })
       const body = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; entryCount?: number } | null;
       if (!response.ok || !body?.ok) throw new Error(body?.error || "The dial list could not be created.");
       setListNotice(
-        "Dial list ready: " + (body.entryCount || 0) + " leads in the " + MODE_LABEL[listMode] + ". Open that tab to start a simulated session.",
+        "Dial list ready: " + (body.entryCount || 0) + " leads in the " + MODE_LABEL[listMode] + ". Open the Dialer or Power Dialer tab and start a live session.",
       );
       setCommitted(null);
     } catch (error) {

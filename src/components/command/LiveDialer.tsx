@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Call, Device } from "@twilio/voice-sdk";
 import { LiveCallScreenPop, type LiveCallStatus } from "./LiveCallScreenPop";
 import { LeadScreenPop, type ScreenPopLead } from "./LeadScreenPop";
-import { liveScreenPopStatus, type LivePopPhase } from "@/lib/command-crm/dialer/live-pop";
+import { lineBlocksNext, liveScreenPopStatus, type LivePopPhase } from "@/lib/command-crm/dialer/live-pop";
 
 type List = { id: string; name: string; mode: "manual" | "power3" | "ai"; status: string };
 type Lead = ScreenPopLead & { entryId: string; contactId: string };
@@ -32,12 +32,11 @@ const LINE_TEXT: Record<string, string> = {
 /**
  * Live single-line dialer (Twilio browser calling). Only mounted when the
  * server says live dialing is on. Each lead is claimed and checked on the
- * server first (consent, DNC, 8am–9pm lead time, attempt limits); the browser
+ * server first (consent, DNC, 8am to 9pm lead time, attempt limits); the browser
  * then dials with the session and lead IDs only. The server re-checks and
- * chooses the number — the browser never supplies a phone number to dial.
+ * chooses the number. The browser never supplies a phone number to dial.
  */
 export function LiveDialer({ manual = false }: { manual?: boolean }) {
-  const mode = manual ? "manual" : "power3";
   const [lists, setLists] = useState<List[]>([]);
   const [selected, setSelected] = useState("");
   const [state, setState] = useState<LiveState | null>(null);
@@ -64,7 +63,7 @@ export function LiveDialer({ manual = false }: { manual?: boolean }) {
       .then(async (r) => {
         const b = (await r.json().catch(() => null)) as { lists?: List[]; error?: string } | null;
         if (!r.ok) throw new Error();
-        const visible = (b?.lists || []).filter((x) => x.mode === mode && x.status === "active");
+        const visible = (b?.lists || []).filter((x) => x.status === "active" && (manual ? x.mode === "manual" : x.mode === "manual" || x.mode === "power3"));
         setLists(visible);
         setSelected((current) => current || visible[0]?.id || "");
       })
@@ -78,7 +77,7 @@ export function LiveDialer({ manual = false }: { manual?: boolean }) {
         }
       })
       .catch(() => undefined);
-  }, [mode, apply]);
+  }, [manual, apply]);
 
   // Occasional refresh for automatic no-answer / busy (written by Twilio
   // callbacks). The lead card and Connected status do not wait on this.
@@ -198,9 +197,20 @@ export function LiveDialer({ manual = false }: { manual?: boolean }) {
     await post({ action, sessionId: state.session.id });
   }
 
+  // Power dialing: when a call ends with no answer or busy, the server has already re-queued that lead, so move on by itself.
+  const advancedFor = useRef<string | null>(null);
+  useEffect(() => {
+    const entry = state?.line?.entryId;
+    if (!autoNext || busy || !entry || state?.session?.status !== "active" || phone !== "ready") return;
+    if (!["no_answer", "busy"].includes(String(state?.line?.state))) return;
+    if (advancedFor.current === entry) return;
+    advancedFor.current = entry;
+    void dialNext();
+  });
+
   const session = state?.session && ["active", "paused"].includes(state.session.status) ? state.session : null;
   const lineState = state?.line?.state || "idle";
-  const onLine = Boolean(state?.line?.entryId) && !["idle", "completed"].includes(lineState);
+  const onLine = lineBlocksNext(state?.line ? { entry_id: state.line.entryId, state: lineState } : null);
   const endedUnanswered = lineState === "no_answer" || lineState === "busy";
   const popStatus = state?.lead ? liveScreenPopStatus(phase, lineState) : null;
   const connected = popStatus === "Connected";
@@ -210,9 +220,9 @@ export function LiveDialer({ manual = false }: { manual?: boolean }) {
   return (
     <section className="space-y-4" data-testid="live-dialer">
       <div className="rounded-lg border border-[var(--border-accent)] bg-[var(--surface-1)] p-4">
-        <p className="text-sm font-bold text-[var(--primary)]">LIVE — calls are real</p>
+        <p className="text-sm font-bold text-[var(--primary)]">LIVE: calls are real</p>
         <p className="mt-1 text-xs text-[var(--text-secondary)]">
-          One line at a time through your browser phone. Every lead is checked for consent, DNC, 8am–9pm local time, and attempt limits before it is dialed.
+          One line at a time through your browser phone. Every lead is checked for consent, DNC, 8am to 9pm local time, and attempt limits before it is dialed.
           Calls are not recorded.
         </p>
       </div>
@@ -225,7 +235,7 @@ export function LiveDialer({ manual = false }: { manual?: boolean }) {
           <div className="flex flex-wrap gap-3">
             <select aria-label="Dial list" value={selected} onChange={(e) => setSelected(e.target.value)} className="min-w-56 rounded border border-[var(--border)] bg-[var(--surface-2)] p-2 text-xs text-[var(--text-primary)]">
               <option value="">Select active {manual ? "manual" : "dial"} list</option>
-              {lists.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              {lists.map((x) => <option key={x.id} value={x.id}>{x.name}{!manual ? (x.mode === "power3" ? " (consented leads only)" : " (I confirm permission per lead)") : ""}</option>)}
             </select>
             <button type="button" disabled={!selected || busy || phone !== "ready"} onClick={() => void start()} className="rounded bg-[var(--primary)] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
               Start live session
@@ -279,7 +289,7 @@ export function LiveDialer({ manual = false }: { manual?: boolean }) {
           {ack ? (
             <div data-testid="live-ack" className="space-y-2 rounded border border-[var(--warning)] p-3 text-xs">
               <p className="text-[var(--text-primary)]"><b>{ack.name}</b> has no recorded consent. Dial only if you have confirmed permission to call this person.</p>
-              <button type="button" disabled={busy} onClick={() => void dialNext(ack.entryId)} className="rounded bg-[var(--warning)] px-3 py-1.5 font-bold text-white">I acknowledge — dial {ack.name}</button>
+              <button type="button" disabled={busy} onClick={() => void dialNext(ack.entryId)} className="rounded bg-[var(--warning)] px-3 py-1.5 font-bold text-white">I acknowledge, dial {ack.name}</button>
             </div>
           ) : null}
         </div>

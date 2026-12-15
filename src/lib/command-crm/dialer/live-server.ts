@@ -83,7 +83,7 @@ export async function applyLiveDisposition(
   await admin.from("dialer_session_lines_v2").update({ state: "completed", updated_at: now.toISOString() }).eq("session_id", sessionId).eq("entry_id", entryId);
   await admin.from("activity_events").insert({
     workspace_id: workspaceId, contact_id: contactId, kind: "call",
-    body: `Live call — disposition: ${disposition.replace(/_/g, " ")}${note ? `. Note: ${note}` : ""}`,
+    body: `Live call, disposition: ${disposition.replace(/_/g, " ")}${note ? `. Note: ${note}` : ""}`,
     created_by: userId, created_by_label: actorLabel,
   });
   return t;

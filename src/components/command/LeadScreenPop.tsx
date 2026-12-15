@@ -33,7 +33,7 @@ export type ScreenPopDisposition = { value: string; label: string; hint: string 
 export const SCREEN_POP_DISPOSITIONS: ScreenPopDisposition[] = [
   { value: "sold", label: "Sold", hint: "Done" },
   { value: "callback", label: "Callback", hint: "Requeue at a set time" },
-  { value: "connected", label: "Talked — follow up", hint: "Requeue after gap" },
+  { value: "connected", label: "Talked, follow up", hint: "Requeue after gap" },
   { value: "not_interested", label: "Not interested", hint: "Done" },
   { value: "voicemail", label: "Voicemail", hint: "Requeue after gap" },
   { value: "no_answer", label: "No answer", hint: "Requeue after gap" },

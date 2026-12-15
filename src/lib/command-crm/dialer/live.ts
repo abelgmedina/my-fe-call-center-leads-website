@@ -121,7 +121,7 @@ export function refusalMessage(decision: Exclude<GuardResult, { dialable: true }
     total_attempt_limit: "Total attempt limit reached",
     timezone_unknown: "Lead time zone unknown",
     invalid_phone: "Invalid phone number",
-    outside_calling_window: "Outside 8am–9pm in the lead's time zone",
+    outside_calling_window: "Outside 8am to 9pm in the lead's time zone",
     daily_attempt_limit: "Daily attempt limit reached",
     attempt_gap: "Too soon since the last attempt",
     manual_acknowledgement_required: "Needs your acknowledgement before dialing",
